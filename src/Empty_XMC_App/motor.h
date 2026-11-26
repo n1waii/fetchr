@@ -1,0 +1,37 @@
+#ifndef MOTOR_H
+#define MOTOR_H
+
+#include <stdint.h>
+
+typedef enum {
+    MOTOR_X = 0
+} motor_id_t;
+
+typedef uint8_t (*motor_abort_fn)(void);
+
+void motor_init(void);
+
+void motor_set_enabled(motor_id_t id, uint8_t enable);
+uint8_t motor_is_enabled(motor_id_t id);
+
+void motor_set_dir(motor_id_t id, uint8_t level);
+void motor_toggle_dir(motor_id_t id);
+uint8_t motor_get_dir(motor_id_t id);
+
+uint8_t motor_set_microstep(motor_id_t id, uint32_t micro);
+uint32_t motor_get_microstep(motor_id_t id);
+
+uint8_t motor_set_pulse_us(motor_id_t id, uint32_t us);
+uint32_t motor_get_pulse_high_us(motor_id_t id);
+uint32_t motor_get_pulse_low_us(motor_id_t id);
+
+uint32_t motor_emitted(motor_id_t id);
+uint8_t motor_was_aborted(motor_id_t id);
+
+uint32_t motor_move_pulses(motor_id_t id, uint32_t count, motor_abort_fn abort_fn);
+uint32_t motor_turn_revs(motor_id_t id, uint32_t revs, motor_abort_fn abort_fn);
+uint32_t motor_move_mm(motor_id_t id, float mm, motor_abort_fn abort_fn);
+
+void motor_step_once(motor_id_t id, uint32_t period_us);
+
+#endif
