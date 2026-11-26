@@ -395,7 +395,7 @@ void cli_poll(void)
     }
     if (c == '\r')
     {
-        uart_write("\r\n");
+        uart_write("\n");
         line_buf[line_len] = '\0';
         handle_line(line_buf);
         line_len = 0U;

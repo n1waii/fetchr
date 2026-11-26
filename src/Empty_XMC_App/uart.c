@@ -19,22 +19,21 @@ void uart_write(const char *s)
 void uart_write_line(const char *s)
 {
     uart_write(s);
-    uart_write("\r\n");
+    uart_write("\n");
 }
 
 int uart_getc_nb(void)
 {
-    uint32_t flags = XMC_UART_CH_GetStatusFlag(UART_CH);
-    uint32_t rx = XMC_UART_CH_STATUS_FLAG_RECEIVE_INDICATION;
-
-    if ((flags & rx) == 0U)
+    /* RDV is set only while an unread byte sits in RBUF. PSR.RIF can stay
+     * set and would otherwise replay the last byte, which looks like a
+     * stream of Enters. */
+    if ((XMC_USIC_CH_GetReceiveBufferStatus(UART_CH) &
+         (XMC_USIC_CH_RBUF_STATUS_DATA_VALID0 | XMC_USIC_CH_RBUF_STATUS_DATA_VALID1)) == 0U)
     {
         return -1;
     }
 
-    uint16_t data = XMC_UART_CH_GetReceivedData(UART_CH);
-    XMC_UART_CH_ClearStatusFlag(UART_CH, rx);
-    return (int)(data & 0xFFU);
+    return (int)(XMC_UART_CH_GetReceivedData(UART_CH) & 0xFFU);
 }
 
 void uart_init(void)
