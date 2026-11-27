@@ -3,52 +3,9 @@
 
 #include "xmc_usic.h"
 
-/* The debug USB port copies transmitted bytes back into RX. Remember the
- * last few so those copies are dropped and a prompt cannot type itself. */
-#define TX_ECHO_KEEP 4U
-
-static uint8_t tx_echo[TX_ECHO_KEEP];
-static uint8_t tx_echo_len;
-
-static void tx_echo_push(uint8_t c)
-{
-    if (tx_echo_len == TX_ECHO_KEEP)
-    {
-        uint8_t i;
-        for (i = 1U; i < TX_ECHO_KEEP; ++i)
-        {
-            tx_echo[i - 1U] = tx_echo[i];
-        }
-        tx_echo_len = TX_ECHO_KEEP - 1U;
-    }
-    tx_echo[tx_echo_len++] = c;
-}
-
-static uint8_t tx_echo_take(uint8_t c)
-{
-    uint8_t i;
-    uint8_t j;
-
-    for (i = 0U; i < tx_echo_len; ++i)
-    {
-        if (tx_echo[i] != c)
-        {
-            continue;
-        }
-        for (j = i + 1U; j < tx_echo_len; ++j)
-        {
-            tx_echo[j - 1U] = tx_echo[j];
-        }
-        tx_echo_len--;
-        return 1U;
-    }
-    return 0U;
-}
-
 void uart_putc(char c)
 {
     XMC_UART_CH_Transmit(UART_CH, (uint16_t)(uint8_t)c);
-    tx_echo_push((uint8_t)c);
 }
 
 void uart_write(const char *s)
@@ -76,14 +33,7 @@ int uart_getc_nb(void)
         return -1;
     }
 
-    {
-        uint8_t c = (uint8_t)(XMC_UART_CH_GetReceivedData(UART_CH) & 0xFFU);
-        if (tx_echo_take(c) != 0U)
-        {
-            return -1;
-        }
-        return (int)c;
-    }
+    return (int)(XMC_UART_CH_GetReceivedData(UART_CH) & 0xFFU);
 }
 
 void uart_init(void)

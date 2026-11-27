@@ -11,7 +11,7 @@
 
 #define UART_CH                   XMC_UART0_CH0
 #define UART_BAUD                 115200U
-#define UART_RX_SOURCE            0U     /* USIC0 CH0 DX0A = P1.4 */
+#define UART_RX_SOURCE            1U     /* P1.4 is U0C0.DX0B, the debug USB RX */
 #define UART_TX_PORT              XMC_GPIO_PORT1
 #define UART_TX_PIN               5U     /* P1.5 ALT2 */
 #define UART_RX_PORT              XMC_GPIO_PORT1

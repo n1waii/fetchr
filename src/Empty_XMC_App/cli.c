@@ -395,13 +395,6 @@ void cli_poll(void)
     }
     if (c == '\r')
     {
-        /* A bare CR is what the USB serial port echoes for every line we
-         * print. Reprinting the prompt on those turns into a flood, so only
-         * a CR after real characters runs a command. */
-        if (line_len == 0U)
-        {
-            return;
-        }
         uart_write("\r\n");
         line_buf[line_len] = '\0';
         handle_line(line_buf);
