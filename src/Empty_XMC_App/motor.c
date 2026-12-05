@@ -5,24 +5,49 @@
 #include "xmc_gpio.h"
 
 typedef struct {
+    XMC_GPIO_PORT_t *step_port;
+    uint8_t step_pin;
+    XMC_GPIO_PORT_t *dir_port;
+    uint8_t dir_pin;
+} motor_pins_t;
+
+typedef struct {
     uint32_t microstep;
     uint32_t pulse_high_us;
     uint32_t pulse_low_us;
     uint32_t emitted_rising;
     uint8_t dir_level;
-    uint8_t enabled;
     uint8_t aborted;
 } motor_t;
 
-static motor_t motors[1];
+static const motor_pins_t pins[MOTOR_COUNT] = {
+    { X_STEP_PORT, X_STEP_PIN, X_DIR_PORT, X_DIR_PIN },
+    { Y_STEP_PORT, Y_STEP_PIN, Y_DIR_PORT, Y_DIR_PIN },
+    { Z_STEP_PORT, Z_STEP_PIN, Z_DIR_PORT, Z_DIR_PIN },
+    { A_STEP_PORT, A_STEP_PIN, A_DIR_PORT, A_DIR_PIN }
+};
+
+static const char *const names[MOTOR_COUNT] = { "x", "y", "z", "a" };
+
+static motor_t motors[MOTOR_COUNT];
+static uint8_t drivers_enabled;
 
 static motor_t *motor_get(motor_id_t id)
 {
-    if (id != MOTOR_X)
+    if ((uint32_t)id >= (uint32_t)MOTOR_COUNT)
     {
         return 0;
     }
-    return &motors[0];
+    return &motors[id];
+}
+
+const char *motor_name(motor_id_t id)
+{
+    if ((uint32_t)id >= (uint32_t)MOTOR_COUNT)
+    {
+        return "?";
+    }
+    return names[id];
 }
 
 void motor_init(void)
@@ -37,25 +62,29 @@ void motor_init(void)
         .output_level = XMC_GPIO_OUTPUT_LEVEL_HIGH,
         .output_strength = XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE
     };
+    uint32_t i;
 
-    XMC_GPIO_Init(STEP_PORT, STEP_PIN, &out_low);
-    XMC_GPIO_Init(DIR_PORT, DIR_PIN, &out_low);
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        XMC_GPIO_Init(pins[i].step_port, pins[i].step_pin, &out_low);
+        XMC_GPIO_Init(pins[i].dir_port, pins[i].dir_pin, &out_low);
+        /* Matches A4988 with MS1, MS2, and MS3 all shorted (1/16). */
+        motors[i].microstep = 16U;
+        motors[i].pulse_high_us = 5000U;
+        motors[i].pulse_low_us = 5000U;
+        motors[i].emitted_rising = 0U;
+        motors[i].dir_level = 0U;
+        motors[i].aborted = 0U;
+    }
+
     XMC_GPIO_Init(EN_PORT, EN_PIN, &out_high);
     XMC_GPIO_Init(LED_PORT, LED_PIN, &out_high);
-
-    motors[0].microstep = 16U;
-    motors[0].pulse_high_us = 5000U;
-    motors[0].pulse_low_us = 5000U;
-    motors[0].emitted_rising = 0U;
-    motors[0].dir_level = 0U;
-    motors[0].enabled = 0U;
-    motors[0].aborted = 0U;
+    drivers_enabled = 0U;
 }
 
 void motor_set_enabled(motor_id_t id, uint8_t enable)
 {
-    motor_t *m = motor_get(id);
-    if (m == 0)
+    if (motor_get(id) == 0)
     {
         return;
     }
@@ -65,19 +94,23 @@ void motor_set_enabled(motor_id_t id, uint8_t enable)
         XMC_GPIO_SetOutputLow(EN_PORT, EN_PIN);
         XMC_Delay(ENABLE_SETTLE_MS);
         XMC_GPIO_SetOutputLow(LED_PORT, LED_PIN);
+        drivers_enabled = 1U;
     }
     else
     {
         XMC_GPIO_SetOutputHigh(EN_PORT, EN_PIN);
         XMC_GPIO_SetOutputHigh(LED_PORT, LED_PIN);
+        drivers_enabled = 0U;
     }
-    m->enabled = (enable != 0U) ? 1U : 0U;
 }
 
 uint8_t motor_is_enabled(motor_id_t id)
 {
-    motor_t *m = motor_get(id);
-    return (m != 0) ? m->enabled : 0U;
+    if (motor_get(id) == 0)
+    {
+        return 0U;
+    }
+    return drivers_enabled;
 }
 
 void motor_set_dir(motor_id_t id, uint8_t level)
@@ -91,11 +124,11 @@ void motor_set_dir(motor_id_t id, uint8_t level)
     m->dir_level = (level != 0U) ? 1U : 0U;
     if (m->dir_level != 0U)
     {
-        XMC_GPIO_SetOutputHigh(DIR_PORT, DIR_PIN);
+        XMC_GPIO_SetOutputHigh(pins[id].dir_port, pins[id].dir_pin);
     }
     else
     {
-        XMC_GPIO_SetOutputLow(DIR_PORT, DIR_PIN);
+        XMC_GPIO_SetOutputLow(pins[id].dir_port, pins[id].dir_pin);
     }
     board_delay_us(DIR_SETUP_US);
 }
@@ -185,7 +218,7 @@ uint32_t motor_move_pulses(motor_id_t id, uint32_t count, motor_abort_fn abort_f
     }
 
     m->aborted = 0U;
-    if (m->enabled == 0U)
+    if (drivers_enabled == 0U)
     {
         motor_set_enabled(id, 1U);
     }
@@ -199,16 +232,16 @@ uint32_t motor_move_pulses(motor_id_t id, uint32_t count, motor_abort_fn abort_f
             break;
         }
 
-        XMC_GPIO_SetOutputHigh(STEP_PORT, STEP_PIN);
+        XMC_GPIO_SetOutputHigh(pins[id].step_port, pins[id].step_pin);
         board_delay_us(m->pulse_high_us);
-        XMC_GPIO_SetOutputLow(STEP_PORT, STEP_PIN);
+        XMC_GPIO_SetOutputLow(pins[id].step_port, pins[id].step_pin);
         board_delay_us(m->pulse_low_us);
 
         m->emitted_rising += 1U;
         done += 1U;
     }
 
-    calib_note_pulses(done);
+    calib_note_pulses(id, done);
     return done;
 }
 
@@ -232,7 +265,7 @@ uint32_t motor_turn_revs(motor_id_t id, uint32_t revs, motor_abort_fn abort_fn)
 
 uint32_t motor_move_mm(motor_id_t id, float mm, motor_abort_fn abort_fn)
 {
-    float scale = calib_get_mm_per_pulse();
+    float scale = calib_get_mm_per_pulse(id);
     long pulses;
 
     if ((scale <= 0.0f) || (mm <= 0.0f))
@@ -263,14 +296,14 @@ void motor_step_once(motor_id_t id, uint32_t period_us)
         period_us = 2U * high_us;
     }
 
-    if (m->enabled == 0U)
+    if (drivers_enabled == 0U)
     {
         motor_set_enabled(id, 1U);
     }
 
-    XMC_GPIO_SetOutputHigh(STEP_PORT, STEP_PIN);
+    XMC_GPIO_SetOutputHigh(pins[id].step_port, pins[id].step_pin);
     board_delay_us(high_us);
-    XMC_GPIO_SetOutputLow(STEP_PORT, STEP_PIN);
+    XMC_GPIO_SetOutputLow(pins[id].step_port, pins[id].step_pin);
     low_us = period_us - high_us;
     if (low_us > 0U)
     {

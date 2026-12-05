@@ -5,7 +5,6 @@
 #include "motor.h"
 #include "calib.h"
 #include "cli.h"
-#include "joystick.h"
 
 #include "xmc_common.h"
 
@@ -20,13 +19,12 @@ int main(void)
     uart_init();
     motor_init();
     calib_init();
-    joystick_init();
     cli_init();
 
     XMC_Delay(50);
     uart_write_line("");
-    uart_write_line("Fetchr X-axis ready. USB 115200 8N1. Type help.");
-    uart_write_line("Joystick is off until 'joy on'. VRy -> Abort/A0, VCC -> 3.3 V.");
+    uart_write_line("Fetchr motors x y z a ready. USB 115200 8N1. Type help.");
+    uart_write_line("Load 393 g. Each driver micro 16, MS1 MS2 MS3 shorted.");
     cli_print_help();
     cli_print_status();
     uart_write("> ");
@@ -34,6 +32,5 @@ int main(void)
     for (;;)
     {
         cli_poll();
-        joystick_poll();
     }
 }

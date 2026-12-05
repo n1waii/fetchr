@@ -4,7 +4,11 @@
 #include <stdint.h>
 
 typedef enum {
-    MOTOR_X = 0
+    MOTOR_X = 0,
+    MOTOR_Y = 1,
+    MOTOR_Z = 2,
+    MOTOR_A = 3,
+    MOTOR_COUNT = 4
 } motor_id_t;
 
 typedef uint8_t (*motor_abort_fn)(void);
@@ -33,5 +37,7 @@ uint32_t motor_turn_revs(motor_id_t id, uint32_t revs, motor_abort_fn abort_fn);
 uint32_t motor_move_mm(motor_id_t id, float mm, motor_abort_fn abort_fn);
 
 void motor_step_once(motor_id_t id, uint32_t period_us);
+
+const char *motor_name(motor_id_t id);
 
 #endif
