@@ -3,6 +3,7 @@
 #include "uart.h"
 #include "motor.h"
 #include "calib.h"
+#include "motion.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,15 +77,17 @@ void cli_print_status(void)
     {
         motor_id_t id = (motor_id_t)i;
         (void)snprintf(buf, sizeof(buf),
-                       "%s dir=%u micro=%lu us=%lu emitted=%lu",
+                       "%s dir=%u reel=%u micro=%lu us=%lu emitted=%lu",
                        motor_name(id),
                        (unsigned)motor_get_dir(id),
+                       (unsigned)motor_get_reel_dir(id),
                        (unsigned long)motor_get_microstep(id),
                        (unsigned long)motor_get_pulse_high_us(id),
                        (unsigned long)motor_emitted(id));
         uart_write_line(buf);
     }
     calib_print();
+    motion_print_pos();
 }
 
 static void cmd_help(int argc, char **argv);
@@ -101,6 +104,17 @@ static void cmd_turn(int argc, char **argv);
 static void cmd_scale(int argc, char **argv);
 static void cmd_go(int argc, char **argv);
 static void cmd_cal(int argc, char **argv);
+static void cmd_all(int argc, char **argv);
+static void cmd_xyz(int argc, char **argv);
+static void cmd_pos(int argc, char **argv);
+static void cmd_zero(int argc, char **argv);
+static void cmd_frame(int argc, char **argv);
+static void cmd_corner(int argc, char **argv);
+static void cmd_reel(int argc, char **argv);
+static void cmd_in(int argc, char **argv);
+static void cmd_out(int argc, char **argv);
+static void cmd_tilt(int argc, char **argv);
+static void cmd_twist(int argc, char **argv);
 
 static const cli_cmd_t cmds[] = {
     { "help",   cmd_help,   "this text" },
@@ -111,13 +125,24 @@ static const cli_cmd_t cmds[] = {
     { "dir",    cmd_dir,    "dir <x|y|z|a> 0|1" },
     { "rev",    cmd_rev,    "rev <x|y|z|a>" },
     { "load",   cmd_load,   "load <grams>  log-only hanging mass" },
-    { "micro",  cmd_micro,  "micro <x|y|z|a> <1|2|4|8|16>" },
-    { "us",     cmd_us,     "us <x|y|z|a> <microseconds>" },
+    { "micro",  cmd_micro,  "micro <x|y|z|a|all> <1|2|4|8|16>" },
+    { "us",     cmd_us,     "us <x|y|z|a|all> <microseconds>" },
     { "move",   cmd_move,   "move <x|y|z|a> <n>" },
     { "turn",   cmd_turn,   "turn <x|y|z|a> <revs>" },
     { "scale",  cmd_scale,  "scale <x|y|z|a> <mm/pulse>" },
     { "go",     cmd_go,     "go <x|y|z|a> <mm>" },
     { "cal",    cmd_cal,    "cal <x|y|z|a> <start_mm> <end_mm>" },
+    { "all",    cmd_all,    "all <x> <y> <z> <a>  + winds in, - pays out" },
+    { "in",     cmd_in,     "in <x|y|z|a|all> <mm>  wind cable in" },
+    { "out",    cmd_out,    "out <x|y|z|a|all> <mm>  pay cable out" },
+    { "xyz",    cmd_xyz,    "xyz <dx> <dy> <dz> carrier mm, +z up" },
+    { "pos",    cmd_pos,    "pose, frame, and which motor is which corner" },
+    { "zero",   cmd_zero,   "call this spot x=0 y=0 z=0" },
+    { "frame",  cmd_frame,  "frame <width> <depth> <high> mm" },
+    { "corner", cmd_corner, "corner <x|y|z|a> <++|+-|-+|-->" },
+    { "reel",   cmd_reel,   "reel <x|y|z|a> <0|1> dir level that winds in" },
+    { "tilt",   cmd_tilt,   "tilt <x|y> <mm>  raise that edge" },
+    { "twist",  cmd_twist,  "twist <mm>  turn the plate" },
 };
 
 void cli_print_help(void)
@@ -200,12 +225,33 @@ static void cmd_load(int argc, char **argv)
 static void cmd_micro(int argc, char **argv)
 {
     motor_id_t id;
-    if ((argc < 3) || (parse_motor(argv[1], &id) == 0U))
+    uint32_t micro;
+    uint32_t i;
+    if (argc < 3)
     {
-        uart_write_line("usage: micro <x|y|z|a> <1|2|4|8|16>");
+        uart_write_line("usage: micro <x|y|z|a|all> <1|2|4|8|16>");
         return;
     }
-    if (motor_set_microstep(id, (uint32_t)atoi(argv[2])) == 0U)
+    micro = (uint32_t)atoi(argv[2]);
+    if (strcmp(argv[1], "all") == 0)
+    {
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            if (motor_set_microstep((motor_id_t)i, micro) == 0U)
+            {
+                uart_write_line("micro must be 1, 2, 4, 8, or 16");
+                return;
+            }
+        }
+        cli_print_status();
+        return;
+    }
+    if (parse_motor(argv[1], &id) == 0U)
+    {
+        uart_write_line("usage: micro <x|y|z|a|all> <1|2|4|8|16>");
+        return;
+    }
+    if (motor_set_microstep(id, micro) == 0U)
     {
         uart_write_line("micro must be 1, 2, 4, 8, or 16");
         return;
@@ -216,12 +262,33 @@ static void cmd_micro(int argc, char **argv)
 static void cmd_us(int argc, char **argv)
 {
     motor_id_t id;
-    if ((argc < 3) || (parse_motor(argv[1], &id) == 0U))
+    uint32_t us;
+    uint32_t i;
+    if (argc < 3)
     {
-        uart_write_line("usage: us <x|y|z|a> <microseconds>");
+        uart_write_line("usage: us <x|y|z|a|all> <microseconds>");
         return;
     }
-    if (motor_set_pulse_us(id, (uint32_t)atoi(argv[2])) == 0U)
+    us = (uint32_t)atoi(argv[2]);
+    if (strcmp(argv[1], "all") == 0)
+    {
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            if (motor_set_pulse_us((motor_id_t)i, us) == 0U)
+            {
+                uart_write_line("us must be >= 5");
+                return;
+            }
+        }
+        cli_print_status();
+        return;
+    }
+    if (parse_motor(argv[1], &id) == 0U)
+    {
+        uart_write_line("usage: us <x|y|z|a|all> <microseconds>");
+        return;
+    }
+    if (motor_set_pulse_us(id, us) == 0U)
     {
         uart_write_line("us must be >= 5");
         return;
@@ -363,6 +430,212 @@ static void cmd_cal(int argc, char **argv)
     }
     uart_write_line(buf);
     cli_print_status();
+}
+
+static void report_motion(motion_result_t result)
+{
+    if (result != MOTION_OK)
+    {
+        uart_write_line(motion_result_text(result));
+    }
+}
+
+static uint8_t parse_corner(const char *s, int8_t *sign_x, int8_t *sign_y)
+{
+    if ((s == 0) || (s[0] == '\0') || (s[1] == '\0') || (s[2] != '\0') ||
+        ((s[0] != '+') && (s[0] != '-')) ||
+        ((s[1] != '+') && (s[1] != '-')))
+    {
+        return 0U;
+    }
+    *sign_x = (s[0] == '+') ? 1 : -1;
+    *sign_y = (s[1] == '+') ? 1 : -1;
+    return 1U;
+}
+
+static void cmd_all(int argc, char **argv)
+{
+    float mm[MOTOR_COUNT];
+    if (argc < 5)
+    {
+        uart_write_line("usage: all <x_mm> <y_mm> <z_mm> <a_mm>");
+        uart_write_line("positive winds that spool in; negative pays it out");
+        return;
+    }
+    mm[MOTOR_X] = strtof(argv[1], NULL);
+    mm[MOTOR_Y] = strtof(argv[2], NULL);
+    mm[MOTOR_Z] = strtof(argv[3], NULL);
+    mm[MOTOR_A] = strtof(argv[4], NULL);
+    report_motion(motion_cables(mm, cli_abort_poll));
+}
+
+static void cmd_xyz(int argc, char **argv)
+{
+    if (argc < 4)
+    {
+        uart_write_line("usage: xyz <dx_mm> <dy_mm> <dz_mm>");
+        uart_write_line("+z is up. All four cables move together.");
+        return;
+    }
+    report_motion(motion_xyz(strtof(argv[1], NULL),
+                             strtof(argv[2], NULL),
+                             strtof(argv[3], NULL),
+                             cli_abort_poll));
+}
+
+static void cmd_pos(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    motion_print();
+}
+
+static void cmd_zero(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    motion_zero();
+    uart_write_line("this spot is x=0 y=0 z=0");
+    motion_print_pos();
+}
+
+static void cmd_frame(int argc, char **argv)
+{
+    if (argc < 4)
+    {
+        uart_write_line("usage: frame <width_mm> <depth_mm> <high_mm>");
+        return;
+    }
+    if (motion_set_frame(strtof(argv[1], NULL), strtof(argv[2], NULL), strtof(argv[3], NULL)) == 0U)
+    {
+        uart_write_line(motion_result_text(MOTION_BAD_FRAME));
+        return;
+    }
+    motion_print();
+}
+
+static void cmd_corner(int argc, char **argv)
+{
+    motor_id_t id;
+    int8_t sign_x;
+    int8_t sign_y;
+    if ((argc < 3) || (parse_motor(argv[1], &id) == 0U) ||
+        (parse_corner(argv[2], &sign_x, &sign_y) == 0U))
+    {
+        uart_write_line("usage: corner <x|y|z|a> <++|+-|-+|-->");
+        uart_write_line("first sign is X, second is Y. ++ is the +X +Y anchor");
+        return;
+    }
+    if (motion_set_corner(id, sign_x, sign_y) == 0U)
+    {
+        uart_write_line("that corner is already used by another motor");
+        return;
+    }
+    motion_print();
+}
+
+static void cmd_reel(int argc, char **argv)
+{
+    motor_id_t id;
+    if ((argc < 3) || (parse_motor(argv[1], &id) == 0U))
+    {
+        uart_write_line("usage: reel <x|y|z|a> <0|1>");
+        return;
+    }
+    motor_set_reel_dir(id, (uint8_t)(atoi(argv[2]) != 0));
+    cli_print_status();
+}
+
+static void reel_span(const char *which, float reel_mm)
+{
+    float mm[MOTOR_COUNT];
+    motor_id_t id;
+    uint32_t i;
+
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        mm[i] = 0.0f;
+    }
+    if (strcmp(which, "all") == 0)
+    {
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            mm[i] = reel_mm;
+        }
+    }
+    else if (parse_motor(which, &id) != 0U)
+    {
+        mm[id] = reel_mm;
+    }
+    else
+    {
+        uart_write_line("usage: in|out <x|y|z|a|all> <mm>");
+        return;
+    }
+    report_motion(motion_cables(mm, cli_abort_poll));
+}
+
+static void cmd_in(int argc, char **argv)
+{
+    float mm;
+    if (argc < 3)
+    {
+        uart_write_line("usage: in <x|y|z|a|all> <mm>");
+        return;
+    }
+    mm = strtof(argv[2], NULL);
+    if (mm <= 0.0f)
+    {
+        uart_write_line("mm must be > 0");
+        return;
+    }
+    reel_span(argv[1], mm);
+}
+
+static void cmd_out(int argc, char **argv)
+{
+    float mm;
+    if (argc < 3)
+    {
+        uart_write_line("usage: out <x|y|z|a|all> <mm>");
+        return;
+    }
+    mm = strtof(argv[2], NULL);
+    if (mm <= 0.0f)
+    {
+        uart_write_line("mm must be > 0");
+        return;
+    }
+    reel_span(argv[1], -mm);
+}
+
+static void cmd_tilt(int argc, char **argv)
+{
+    char axis;
+    if ((argc < 3) || (argv[1][1] != '\0'))
+    {
+        uart_write_line("usage: tilt <x|y> <mm>");
+        uart_write_line("positive raises the + edge. both cables on that edge move together");
+        return;
+    }
+    axis = argv[1][0];
+    if ((axis != 'x') && (axis != 'X') && (axis != 'y') && (axis != 'Y'))
+    {
+        uart_write_line("usage: tilt <x|y> <mm>");
+        return;
+    }
+    report_motion(motion_tilt(axis, strtof(argv[2], NULL), cli_abort_poll));
+}
+
+static void cmd_twist(int argc, char **argv)
+{
+    if (argc < 2)
+    {
+        uart_write_line("usage: twist <mm>");
+        uart_write_line("turns the plate. the opposite sign turns it back");
+        return;
+    }
+    report_motion(motion_twist(strtof(argv[1], NULL), cli_abort_poll));
 }
 
 static int split_args(char *line, char **argv, int max_argc)

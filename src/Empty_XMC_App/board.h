@@ -8,8 +8,9 @@
 #include <stdint.h>
 
 /* CNC Shield V3 sits on the top sockets of the XMC4700 Relax.
- * X, Y, and Z step/dir come through that stack. A step and A dir
- * are jumper wires to header X2. EN is one pin for every driver.
+ * No separate step or dir wires. EN is one pin for every driver.
+ * A only follows D12/D13 with the shield's two caps on the 12 and
+ * 13 pairs of the A header.
  * Microstep jumpers are per driver, not GPIOs. MS1+MS2+MS3 shorted
  * is 1/16 on an A4988.
  *
@@ -20,8 +21,8 @@
  *   Y dir         P2.11
  *   Z step        P1.8
  *   Z dir         P1.9
- *   A step        P5.0   wire from the shield pin marked A.STEP
- *   A dir         P5.1   wire from the shield pin marked A.DIR
+ *   A step        P3.7   D12
+ *   A dir         P3.9   D13
  *   EN (low=on)   P1.10
  */
 
@@ -48,10 +49,10 @@
 #define Z_DIR_PORT                XMC_GPIO_PORT1
 #define Z_DIR_PIN                 9U
 
-#define A_STEP_PORT               XMC_GPIO_PORT5
-#define A_STEP_PIN                0U
-#define A_DIR_PORT                XMC_GPIO_PORT5
-#define A_DIR_PIN                 1U
+#define A_STEP_PORT               XMC_GPIO_PORT3
+#define A_STEP_PIN                7U
+#define A_DIR_PORT                XMC_GPIO_PORT3
+#define A_DIR_PIN                 9U
 
 #define EN_PORT                   XMC_GPIO_PORT1
 #define EN_PIN                    10U    /* active low, all drivers */

@@ -36,6 +36,17 @@ uint32_t motor_move_pulses(motor_id_t id, uint32_t count, motor_abort_fn abort_f
 uint32_t motor_turn_revs(motor_id_t id, uint32_t revs, motor_abort_fn abort_fn);
 uint32_t motor_move_mm(motor_id_t id, float mm, motor_abort_fn abort_fn);
 
+/* Signed counts: positive reels that cable in (winds tighter, goes up).
+ * Motors with a non-zero count step in the same interval.
+ * Returns 0 if any count is out of range. */
+uint8_t motor_move_together(const int32_t counts[MOTOR_COUNT],
+                            int32_t done[MOTOR_COUNT],
+                            uint8_t *aborted,
+                            motor_abort_fn abort_fn);
+
+void motor_set_reel_dir(motor_id_t id, uint8_t level);
+uint8_t motor_get_reel_dir(motor_id_t id);
+
 void motor_step_once(motor_id_t id, uint32_t period_us);
 
 const char *motor_name(motor_id_t id);

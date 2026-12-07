@@ -13,7 +13,29 @@ Leave `screen` with Ctrl-A, then K. The prompt is `>`. `help` lists every comman
 
 `en` holds the carrier. `dis` releases it and the carrier drops. During a move, `s` stops the pulses and keeps holding.
 
-The scale lives in RAM only. A reset clears it. Copy `mm/pulse` before you power off, and type it back with `scale` after boot. The load does survive in the firmware default: boot prints `load_g=393`.
+These four scales are the firmware boot values, along with `load_g=393`. A reset brings them back. They are only lost if a different firmware is programmed.
+
+## Results, 2026-12-05
+
+Load 393 g, 1/16 microstep, 8000 pulses per run, one cable at a time.
+
+| Motor | mm/pulse | Travel over 8000 pulses |
+|---|---|---|
+| x | 0.003525 | 28.2 mm (ruler 61 to 32.8) |
+| y | 0.003425 | 27.4 mm |
+| z | 0.003525 | 28.2 mm |
+| a | 0.003512 | 28.1 mm |
+
+Travel for y, z, and a is mm/pulse × 8000. Their ruler readings were not written down.
+
+Boot values, so you do not have to type them after a reset:
+
+```text
+scale x 0.003525
+scale y 0.003425
+scale z 0.003525
+scale a 0.003512
+```
 
 ## CNC shield wiring
 
@@ -153,6 +175,37 @@ Three runs under the same load: average the three `mm/pulse` numbers and type th
 
 Run `cal` again if you change the spool, the cable, the microstep jumpers, or the hanging weight.
 
+## Moving all four together
+
+`xyz` moves the carrier. `+z` is up, which reels all four cables in. `in` winds a spool tighter. `out` pays cable out. `all` takes four signed millimeters, in order x y z a: positive winds in, negative pays out.
+
+The tracked position starts at `0 0 0` where the carrier is when you type `zero`. The load is 11 mm along X and 6.5 mm along Y. Pulley bolt centers are 36 mm on the Y–Z side and 45 mm on the X–A side, and the pulley is 67 mm above the hook at zero. Boot value: `frame 36 45 67`.
+
+```text
+zero
+us all 1000
+xyz 0 0 5
+```
+
+`xyz 0 0 5` should lift the carrier about 5 mm. The dir level that winds each spool in is `reel`: x=1, y=1, z=0, a=0. If one spool pays out on `in`, set that motor with `reel <letter> 0` or `reel <letter> 1`.
+
+Default corners, named from the shield socket: x is `++` (+X +Y), y is `-+`, z is `--`, a is `+-`. `xyz 10 0 0` should move toward the x and a anchors. If it heads toward a different pair, set the corners, for example `corner x -+`.
+
+`s` still stops the move and keeps holding. `all` does not update the tracked position. Type `zero` again before the next `xyz` if you used `all` or a single-motor `go`.
+
+## Making the plate level
+
+Moving one motor raises one corner and drops the other three, so the plate rocks the other way. Level an entire edge at once.
+
+Set a phone on the plate with the level app open, and line one side of the phone up with one edge of the plate. Fix the side-to-side bubble first, in 1 mm steps:
+
+```text
+us all 1000
+tilt x 1
+```
+
+If that edge gets worse, use `tilt x -1`. When that bubble is centered, fix the other one with `tilt y 1` or `tilt y -1`. If the plate is level but rotated, `twist 1` turns it and `twist -1` turns it back. Then type `zero` before any `xyz` move.
+
 ## Commands
 
 | Command | What it does |
@@ -163,11 +216,22 @@ Run `cal` again if you change the spool, the cable, the microstep jumpers, or th
 | `dir <x\|y\|z\|a> 0\|1` | set that motor's direction |
 | `rev <x\|y\|z\|a>` | flip that motor |
 | `load <grams>` | record hanging mass. Does not change motion |
-| `micro <x\|y\|z\|a> <1\|2\|4\|8\|16>` | record that driver's jumper mode |
-| `us <x\|y\|z\|a> <microseconds>` | pulse time for that motor. Minimum 5 |
+| `micro <x\|y\|z\|a\|all> <1\|2\|4\|8\|16>` | record that driver's jumper mode |
+| `us <x\|y\|z\|a\|all> <microseconds>` | pulse time. Minimum 5. `all` sets every motor |
 | `move <x\|y\|z\|a> <n>` | emit n step pulses, 1 to 50000, then `cal` |
 | `turn <x\|y\|z\|a> <revs>` | shaft revolutions: revs × 200 × micro |
 | `cal <x\|y\|z\|a> <start_mm> <end_mm>` | that motor's mm/pulse |
 | `scale <x\|y\|z\|a> <mm/pulse>` | type a saved scale back in |
-| `go <x\|y\|z\|a> <mm>` | move that motor by millimeters |
+| `go <x\|y\|z\|a> <mm>` | move that one motor by millimeters |
+| `all <x> <y> <z> <a>` | signed mm. Positive winds that spool in |
+| `in <x\|y\|z\|a\|all> <mm>` | wind that cable in |
+| `out <x\|y\|z\|a\|all> <mm>` | pay that cable out |
+| `xyz <dx> <dy> <dz>` | carrier mm. `+z` is up. Uses all four cables |
+| `pos` | tracked position, frame size, corner map |
+| `zero` | call the current spot `x=0 y=0 z=0` |
+| `frame <width> <depth> <high>` | anchor rectangle in mm |
+| `corner <x\|y\|z\|a> <++\|+-\|-+\|-->` | which anchor that motor winds |
+| `reel <x\|y\|z\|a> <0\|1>` | dir level that winds that spool in |
+| `tilt <x\|y> <mm>` | raise that whole edge. Positive raises the + side |
+| `twist <mm>` | turn the plate. The opposite sign turns it back |
 | `s` during a move | abort, keep holding |

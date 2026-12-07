@@ -17,6 +17,7 @@ typedef struct {
     uint32_t pulse_low_us;
     uint32_t emitted_rising;
     uint8_t dir_level;
+    uint8_t reel_dir;
     uint8_t aborted;
 } motor_t;
 
@@ -62,6 +63,8 @@ void motor_init(void)
         .output_level = XMC_GPIO_OUTPUT_LEVEL_HIGH,
         .output_strength = XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE
     };
+    /* Dir level that winds the spool tighter. A is 1 from the bench test. */
+    static const uint8_t reel_in_level[MOTOR_COUNT] = { 1U, 1U, 0U, 1U };
     uint32_t i;
 
     for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
@@ -74,6 +77,7 @@ void motor_init(void)
         motors[i].pulse_low_us = 5000U;
         motors[i].emitted_rising = 0U;
         motors[i].dir_level = 0U;
+        motors[i].reel_dir = reel_in_level[i];
         motors[i].aborted = 0U;
     }
 
@@ -147,6 +151,21 @@ uint8_t motor_get_dir(motor_id_t id)
 {
     motor_t *m = motor_get(id);
     return (m != 0) ? m->dir_level : 0U;
+}
+
+void motor_set_reel_dir(motor_id_t id, uint8_t level)
+{
+    motor_t *m = motor_get(id);
+    if (m != 0)
+    {
+        m->reel_dir = (level != 0U) ? 1U : 0U;
+    }
+}
+
+uint8_t motor_get_reel_dir(motor_id_t id)
+{
+    motor_t *m = motor_get(id);
+    return (m != 0) ? m->reel_dir : 0U;
 }
 
 uint8_t motor_set_microstep(motor_id_t id, uint32_t micro)
@@ -279,6 +298,171 @@ uint32_t motor_move_mm(motor_id_t id, float mm, motor_abort_fn abort_fn)
         return 0U;
     }
     return motor_move_pulses(id, (uint32_t)pulses, abort_fn);
+}
+
+uint8_t motor_move_together(const int32_t counts[MOTOR_COUNT],
+                            int32_t done[MOTOR_COUNT],
+                            uint8_t *aborted,
+                            motor_abort_fn abort_fn)
+{
+    uint32_t abs_count[MOTOR_COUNT];
+    uint32_t acc[MOTOR_COUNT];
+    uint32_t max_count = 0U;
+    uint32_t high_us = 0U;
+    uint32_t low_us = 0U;
+    uint32_t tick;
+    uint32_t i;
+    uint8_t stop = 0U;
+
+    if (aborted != 0)
+    {
+        *aborted = 0U;
+    }
+
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        int32_t c = counts[i];
+        if (done != 0)
+        {
+            done[i] = 0;
+        }
+        if ((c > (int32_t)PULSE_MAX) || (c < -(int32_t)PULSE_MAX))
+        {
+            return 0U;
+        }
+        abs_count[i] = (c < 0) ? (uint32_t)(-c) : (uint32_t)c;
+        acc[i] = 0U;
+        if (abs_count[i] > max_count)
+        {
+            max_count = abs_count[i];
+        }
+    }
+
+    if (max_count == 0U)
+    {
+        return 1U;
+    }
+
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        if (abs_count[i] == 0U)
+        {
+            continue;
+        }
+        if (motors[i].pulse_high_us > high_us)
+        {
+            high_us = motors[i].pulse_high_us;
+        }
+        if (motors[i].pulse_low_us > low_us)
+        {
+            low_us = motors[i].pulse_low_us;
+        }
+    }
+    if (high_us < PULSE_US_MIN)
+    {
+        high_us = PULSE_US_MIN;
+    }
+    if (low_us < PULSE_US_MIN)
+    {
+        low_us = PULSE_US_MIN;
+    }
+
+    if (drivers_enabled == 0U)
+    {
+        motor_set_enabled(MOTOR_X, 1U);
+    }
+
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        uint8_t dir;
+        motors[i].aborted = 0U;
+        if (abs_count[i] == 0U)
+        {
+            continue;
+        }
+        dir = (counts[i] > 0) ? motors[i].reel_dir
+                              : (uint8_t)(1U - motors[i].reel_dir);
+        motor_set_dir((motor_id_t)i, dir);
+    }
+
+    for (tick = 0U; tick < max_count; ++tick)
+    {
+        uint8_t step[MOTOR_COUNT];
+
+        if ((abort_fn != 0) && (abort_fn() != 0U))
+        {
+            stop = 1U;
+            break;
+        }
+
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            step[i] = 0U;
+            if (abs_count[i] == 0U)
+            {
+                continue;
+            }
+            acc[i] += abs_count[i];
+            if (acc[i] >= max_count)
+            {
+                acc[i] -= max_count;
+                step[i] = 1U;
+            }
+        }
+
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            if (step[i] != 0U)
+            {
+                XMC_GPIO_SetOutputHigh(pins[i].step_port, pins[i].step_pin);
+            }
+        }
+        board_delay_us(high_us);
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            if (step[i] == 0U)
+            {
+                continue;
+            }
+            XMC_GPIO_SetOutputLow(pins[i].step_port, pins[i].step_pin);
+            motors[i].emitted_rising += 1U;
+            if (done != 0)
+            {
+                done[i] += (counts[i] > 0) ? 1 : -1;
+            }
+        }
+        board_delay_us(low_us);
+    }
+
+    if (stop != 0U)
+    {
+        if (aborted != 0)
+        {
+            *aborted = 1U;
+        }
+        for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+        {
+            if (abs_count[i] != 0U)
+            {
+                motors[i].aborted = 1U;
+            }
+        }
+    }
+
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        int32_t n = (done != 0) ? done[i] : 0;
+        if (n < 0)
+        {
+            n = -n;
+        }
+        if (n > 0)
+        {
+            calib_note_pulses((motor_id_t)i, (uint32_t)n);
+        }
+    }
+
+    return 1U;
 }
 
 void motor_step_once(motor_id_t id, uint32_t period_us)

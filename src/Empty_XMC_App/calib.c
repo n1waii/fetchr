@@ -11,10 +11,12 @@ typedef struct {
 /* Weighed hanging stack. Extra wires are about ±2 g, not included. */
 #define CALIB_LOAD_G_DEFAULT 393U
 
-/* Ruler readings over 8000 pulses. X: 61 mm to 32.8 mm. Y: measured scale. */
+/* Ruler readings over 8000 pulses. X: 61 mm to 32.8 mm. */
 #define CALIB_X_MM_PER_PULSE 0.003525f
 #define CALIB_Y_MM_PER_PULSE 0.003425f
-#define CALIB_XY_LAST_PULSES 8000U
+#define CALIB_Z_MM_PER_PULSE 0.003525f
+#define CALIB_A_MM_PER_PULSE 0.003512f
+#define CALIB_LAST_PULSES    8000U
 
 static uint32_t load_g;
 static calib_axis_t axis[MOTOR_COUNT];
@@ -39,9 +41,13 @@ void calib_init(void)
         axis[i].last_pulses = 0U;
     }
     axis[MOTOR_X].mm_per_pulse = CALIB_X_MM_PER_PULSE;
-    axis[MOTOR_X].last_pulses = CALIB_XY_LAST_PULSES;
+    axis[MOTOR_X].last_pulses = CALIB_LAST_PULSES;
     axis[MOTOR_Y].mm_per_pulse = CALIB_Y_MM_PER_PULSE;
-    axis[MOTOR_Y].last_pulses = CALIB_XY_LAST_PULSES;
+    axis[MOTOR_Y].last_pulses = CALIB_LAST_PULSES;
+    axis[MOTOR_Z].mm_per_pulse = CALIB_Z_MM_PER_PULSE;
+    axis[MOTOR_Z].last_pulses = CALIB_LAST_PULSES;
+    axis[MOTOR_A].mm_per_pulse = CALIB_A_MM_PER_PULSE;
+    axis[MOTOR_A].last_pulses = CALIB_LAST_PULSES;
 }
 
 void calib_set_load(uint32_t grams)
