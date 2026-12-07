@@ -63,8 +63,8 @@ void motor_init(void)
         .output_level = XMC_GPIO_OUTPUT_LEVEL_HIGH,
         .output_strength = XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE
     };
-    /* Dir level that winds the spool tighter. A is 1 from the bench test. */
-    static const uint8_t reel_in_level[MOTOR_COUNT] = { 1U, 1U, 0U, 1U };
+    /* Dir level that winds the spool tighter. A is 0: in was paying the spool out. */
+    static const uint8_t reel_in_level[MOTOR_COUNT] = { 1U, 1U, 0U, 0U };
     uint32_t i;
 
     for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)

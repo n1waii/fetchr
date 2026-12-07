@@ -6,6 +6,7 @@
 #include "calib.h"
 #include "cli.h"
 #include "motion.h"
+#include "ps2.h"
 
 #include "xmc_common.h"
 
@@ -22,6 +23,7 @@ int main(void)
     calib_init();
     motion_init();
     cli_init();
+    ps2_init();
 
     XMC_Delay(50);
     uart_write_line("");
@@ -35,5 +37,6 @@ int main(void)
     for (;;)
     {
         cli_poll();
+        ps2_poll();
     }
 }

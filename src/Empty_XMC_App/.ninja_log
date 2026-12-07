@@ -98,3 +98,7 @@
 139	191	1796598767886280860	build/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	be3e30c6846ea1f0
 13	207	1796619267057390228	/Users/nigamdahal/Documents/GitHub/fetchr/src/Empty_XMC_App/build/Debug/local/motion.o	b4f616964d065e4d
 207	322	1796619267251199083	build/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	be3e30c6846ea1f0
+13	162	1796629241002971476	/Users/nigamdahal/Documents/GitHub/fetchr/src/Empty_XMC_App/build/Debug/local/main.o	2aa393e78559bf6a
+14	176	1796629241004085066	/Users/nigamdahal/Documents/GitHub/fetchr/src/Empty_XMC_App/build/Debug/local/ps2.o	baceabf5df41addd
+14	181	1796629241003674105	/Users/nigamdahal/Documents/GitHub/fetchr/src/Empty_XMC_App/build/Debug/local/motor.o	27000fc74d2d8012
+181	297	1796629241171150793	build/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	f987418b0c81aabe
