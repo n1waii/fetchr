@@ -1,0 +1,10 @@
+#!/bin/sh
+# Build one Fetchr board: ./build ground|cam|suspended
+set -e
+board=$1
+if [ -z "$board" ]; then
+    echo "usage: ./build ground|cam|suspended" >&2
+    exit 1
+fi
+cd "$(dirname "$0")/src/xmc"
+exec make build BOARD="$board"

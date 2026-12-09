@@ -1,0 +1,131 @@
+#!/bin/sh
+# Open a board's USB CLI, or close it.
+#   ./cli ground
+#   ./cli cam
+#   ./cli suspended
+#   ./cli end
+#   ./cli cam 591214340     remember that board's J-Link serial
+
+root=$(CDPATH= cd "$(dirname "$0")" && pwd)
+ports_file=$root/cli.ports
+baud=115200
+
+if [ ! -f "$ports_file" ]; then
+    printf 'ground\ncam\nsuspended\n' > "$ports_file"
+fi
+
+serial_for() {
+    awk -v name="$1" '$1 == name { print $2; exit }' "$ports_file"
+}
+
+save_serial() {
+    name=$1
+    id=$2
+    tmp=$ports_file.tmp
+    awk -v name="$name" -v id="$id" '
+        $1 == name { print $1, id; found = 1; next }
+        { print }
+        END { if (!found) print name, id }
+    ' "$ports_file" > "$tmp"
+    mv "$tmp" "$ports_file"
+}
+
+list_ports() {
+    found=0
+    for port in /dev/cu.usbmodem*; do
+        if [ -e "$port" ]; then
+            echo "  $port"
+            found=1
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        echo "  none"
+    fi
+}
+
+port_for() {
+    id=$1
+    for port in /dev/cu.usbmodem*; do
+        case $port in
+            *"$id"*)
+                echo "$port"
+                return 0
+                ;;
+        esac
+    done
+    return 1
+}
+
+close_one() {
+    name=$1
+    if screen -S "fetchr-$name" -X quit >/dev/null 2>&1; then
+        echo "closed $name"
+        return 0
+    fi
+    return 1
+}
+
+usage() {
+    echo "usage: ./cli ground|cam|suspended|end" >&2
+    echo "       ./cli cam <jlink-serial>    remember which board that is" >&2
+}
+
+cmd=$1
+if [ -z "$cmd" ]; then
+    usage
+    echo "plugged in:"
+    list_ports
+    exit 1
+fi
+
+if [ "$cmd" = "end" ]; then
+    closed=0
+    for name in ground cam suspended; do
+        if close_one "$name"; then
+            closed=1
+        fi
+    done
+    if [ "$closed" -eq 0 ]; then
+        echo "no cli open"
+    fi
+    exit 0
+fi
+
+case "$cmd" in
+    ground|cam|suspended) ;;
+    *)
+        usage
+        exit 1
+        ;;
+esac
+
+if [ -n "$2" ]; then
+    save_serial "$cmd" "$2"
+    echo "$cmd saved as $2"
+fi
+
+id=$(serial_for "$cmd")
+if [ -z "$id" ]; then
+    echo "$cmd has no J-Link serial saved yet."
+    echo "plugged in:"
+    list_ports
+    echo "save the number from that name: ./cli $cmd 591214340"
+    exit 1
+fi
+
+session=fetchr-$cmd
+if screen -S "$session" -Q select . >/dev/null 2>&1; then
+    echo "$cmd cli is already open. ./cli end closes it."
+    exit 1
+fi
+
+port=$(port_for "$id") || {
+    echo "$cmd is not plugged in (J-Link $id)."
+    echo "plugged in:"
+    list_ports
+    exit 1
+}
+
+echo "opening $cmd on $port"
+export TERM=xterm
+exec screen -S "$session" "$port" "$baud"

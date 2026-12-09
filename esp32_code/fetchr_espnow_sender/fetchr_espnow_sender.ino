@@ -1,6 +1,10 @@
 /*
  * Fetchr ESP-NOW claw link - SENDER (ESP32 #1, next to the gantry XMC)
  *
+ * Arduino IDE: board "ESP32 Dev Module", Partition Scheme
+ * "Huge APP (3MB No OTA/1MB SPIFFS)". The default scheme is too small
+ * once Bluetooth is included.
+ *
  *   bit  signal   XMC pin   -> ESP32 pin   meaning
  *   0    AUTO     P5.6      -> D25         1 = auto mode (R3 toggled on)
  *   1    RELEASE  P5.7      -> D26         1 = L3 held
@@ -16,13 +20,29 @@
  *
  * ESP-NOW payload is 4 bytes: buttons, lx, ly, ry.
  * Broadcast. The receiver ignores anything that isn't those 4 bytes.
+ *
+ * The same chip forwards the Pixy line. Classic Bluetooth name HC-06,
+ * then UART2 TX (GPIO 17, the pin labeled TX2) to ground XMC P2.15
+ * at 38400. GND is shared. The claw send keeps running while Bluetooth
+ * looks for the camera module.
  */
 #include <WiFi.h>
 #include <esp_now.h>
+#include <esp_wifi.h>
+#include "BluetoothSerial.h"
+
+#if !defined(CONFIG_BT_ENABLED) || !defined(CONFIG_BLUEDROID_ENABLED)
+#error Bluetooth is not enabled. Select a classic-BT ESP32 board.
+#endif
 
 static const int IN_PINS[4] = {25, 26, 27, 33};
 static const int STICK_RX = 32;
 static const int STICK_TX_UNUSED = 16;
+static const int CAM_TX = 17;
+static const int CAM_RX_UNUSED = 4;
+static const uint32_t CAM_BAUD = 38400;
+static const char *CAM_BT_NAME = "HC-06";
+static BluetoothSerial SerialBT;
 static const int LED_PIN = 2;
 static const uint32_t SEND_EVERY_MS = 20;
 static const uint32_t STICK_FRESH_MS = 100;
@@ -101,6 +121,60 @@ static void poll_stick_uart()
     }
 }
 
+static void cam_task(void *arg)
+{
+    BTAddress chosen;
+    bool have;
+
+    (void)arg;
+    Serial2.begin(CAM_BAUD, SERIAL_8N1, CAM_RX_UNUSED, CAM_TX);
+    Serial.println("cam task started");
+    if (!SerialBT.begin("FetchrGround", true)) {
+        Serial.println("bluetooth radio did not start");
+    }
+    SerialBT.setPin("1234", 4);
+    for (;;) {
+        int i;
+
+        if (SerialBT.connected()) {
+            while (SerialBT.available() > 0) {
+                Serial2.write(SerialBT.read());
+            }
+            vTaskDelay(pdMS_TO_TICKS(2));
+            continue;
+        }
+        Serial.printf("looking for %s\n", CAM_BT_NAME);
+        have = false;
+        BTScanResults *scan = SerialBT.discover(8 * 1280);
+        if (scan == nullptr || scan->getCount() == 0) {
+            Serial.println("no bluetooth devices in range");
+        } else {
+            for (i = 0; i < scan->getCount(); i++) {
+                BTAdvertisedDevice *dev = scan->getDevice(i);
+                std::string name;
+
+                if (dev == nullptr || !dev->haveName()) {
+                    continue;
+                }
+                name = dev->getName();
+                Serial.printf("found %s\n", name.c_str());
+                if (!have && strcasecmp(name.c_str(), CAM_BT_NAME) == 0) {
+                    chosen = dev->getAddress();
+                    have = true;
+                }
+            }
+        }
+        if (have && SerialBT.connect(chosen)) {
+            Serial.println("cam bluetooth connected");
+            continue;
+        }
+        if (have) {
+            Serial.printf("found %s but connect failed\n", CAM_BT_NAME);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
 void setup()
 {
     Serial.begin(115200);
@@ -113,6 +187,7 @@ void setup()
         Serial.println("[sender] ESP-NOW init failed");
         return;
     }
+    esp_wifi_set_ps(WIFI_PS_NONE);
     esp_now_peer_info_t peer = {};
     memcpy(peer.peer_addr, BROADCAST, 6);
     peer.channel = 0;
@@ -121,6 +196,9 @@ void setup()
 
     Serial.print("[sender] ready, my MAC ");
     Serial.println(WiFi.macAddress());
+    if (xTaskCreate(cam_task, "cam", 20480, NULL, 1, NULL) != pdPASS) {
+        Serial.println("cam task did not start");
+    }
 }
 
 void loop()

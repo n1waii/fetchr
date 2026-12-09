@@ -1,0 +1,12 @@
+# Documentation
+images
+
+# Per-board objects. The live board's output is already skipped; the others are not.
+build
+
+# Exports, Project settings
+.mtbLaunchConfigs
+.settings
+.vscode
+
+templates/
