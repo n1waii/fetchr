@@ -1,5 +1,7 @@
 #include "ps2.h"
 #include "board.h"
+#include "calib.h"
+#include "motion.h"
 #include "motor.h"
 
 #include "xmc_gpio.h"
@@ -407,6 +409,13 @@ static void step_due(uint32_t now)
             last_dir[i] = level;
         }
         motor_step_once((motor_id_t)i, STEP_GAP_US);
+        {
+            float scale = calib_get_mm_per_pulse((motor_id_t)i);
+            if (scale > 0.0f)
+            {
+                motion_note_reel((motor_id_t)i, (v > 0.0f) ? scale : -scale);
+            }
+        }
     }
 }
 

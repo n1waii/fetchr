@@ -17,6 +17,7 @@ void cam_link_init(void);
 void cam_link_poll(void);
 uint8_t cam_link_valid(void);
 uint32_t cam_link_age_ms(void);
+uint32_t cam_link_lines(void);
 const cam_blob_t *cam_link_blob(uint8_t sig);
 void cam_link_print(void);
 

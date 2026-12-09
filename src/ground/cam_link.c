@@ -9,6 +9,7 @@
 
 static cam_blob_t blobs[CAM_SIG_COUNT];
 static uint8_t valid;
+static uint32_t line_count;
 static uint32_t cpu_hz;
 static uint32_t ms_now;
 static uint32_t ms_stamp;
@@ -148,6 +149,7 @@ static uint8_t parse_line(const char *s)
     }
     valid = 1U;
     ms_stamp = ms_now;
+    line_count++;
     return 1U;
 }
 
@@ -225,6 +227,11 @@ uint32_t cam_link_age_ms(void)
         return 0xFFFFFFFFU;
     }
     return ms_now - ms_stamp;
+}
+
+uint32_t cam_link_lines(void)
+{
+    return line_count;
 }
 
 const cam_blob_t *cam_link_blob(uint8_t sig)

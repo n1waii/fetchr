@@ -151,7 +151,7 @@ static const cli_cmd_t cmds[] = {
     { "reel",   cmd_reel,   "reel <x|y|z|a> <0|1> dir level that winds in" },
     { "tilt",   cmd_tilt,   "tilt <x|y> <mm>  raise that edge" },
     { "twist",  cmd_twist,  "twist <mm>  turn the plate" },
-    { "cam",    cmd_cam,    "cam [claw|block|bin|tol|gain|step|down|lift|drop|clear|hold]" },
+    { "cam",    cmd_cam,    "cam [claw|block|bin|tol|gain|off|step|down|lift|drop|clear|hold]" },
     { "claw",   cmd_claw,   "claw <open|close|release>" },
     { "pick",   cmd_pick,   "pick  claw onto the block, then the bin" },
 };
@@ -762,6 +762,18 @@ static void cmd_cam(int argc, char **argv)
         pick_set_gain(a, b, c, d);
         return;
     }
+    if (strcmp(argv[1], "off") == 0)
+    {
+        if ((argc != 4) ||
+            (read_float(argv[2], &a) == 0U) ||
+            (read_float(argv[3], &b) == 0U))
+        {
+            uart_write_line("usage: cam off <x_in> <y_in>");
+            return;
+        }
+        pick_set_off(a, b);
+        return;
+    }
     if (strcmp(argv[1], "step") == 0)
     {
         if ((argc != 4) ||
@@ -834,7 +846,7 @@ static void cmd_cam(int argc, char **argv)
         pick_set_hold((uint32_t)open_ms, (uint32_t)close_ms);
         return;
     }
-    uart_write_line("usage: cam [claw|block|bin|tol|gain|step|down|lift|drop|clear|hold]");
+    uart_write_line("usage: cam [claw|block|bin|tol|gain|off|step|down|lift|drop|clear|hold]");
 }
 
 static void cmd_claw(int argc, char **argv)

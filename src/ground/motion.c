@@ -195,6 +195,14 @@ static motion_result_t move_cables(const float mm[MOTOR_COUNT],
     {
         return MOTION_TOO_FAR;
     }
+    for (i = 0U; i < (uint32_t)MOTOR_COUNT; ++i)
+    {
+        float scale = calib_get_mm_per_pulse((motor_id_t)i);
+        if ((scale > 0.0f) && (done[i] != 0))
+        {
+            motion_note_reel((motor_id_t)i, (float)done[i] * scale);
+        }
+    }
     if (quiet == 0U)
     {
         print_move(mm, done, aborted);
@@ -234,6 +242,45 @@ void motion_zero(void)
     pose.x = 0.0f;
     pose.y = 0.0f;
     pose.z = 0.0f;
+}
+
+void motion_note_reel(motor_id_t id, float reel_mm)
+{
+    float drop;
+    float len;
+    float sens;
+
+    if ((uint32_t)id >= (uint32_t)MOTOR_COUNT)
+    {
+        return;
+    }
+    if ((reel_mm > -0.00001f) && (reel_mm < 0.00001f))
+    {
+        return;
+    }
+    /* Winding cable in raises the load. Split by four so a level
+     * lift, which reels every motor, is counted once. */
+    drop = pose.high - pose.z;
+    if (drop < 5.0f)
+    {
+        drop = 5.0f;
+    }
+    len = cable_len(id, pose.x, pose.y, pose.z);
+    if (len < 1.0f)
+    {
+        len = 1.0f;
+    }
+    sens = drop / len;
+    if (sens < 0.05f)
+    {
+        sens = 0.05f;
+    }
+    pose.z += (reel_mm / sens) / (float)MOTOR_COUNT;
+}
+
+float motion_z(void)
+{
+    return pose.z;
 }
 
 void motion_print_pos(void)

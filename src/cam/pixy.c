@@ -78,6 +78,50 @@ uint8_t pixy_read(uint8_t sig, pixy_blob_t *blob)
     return 1U;
 }
 
+uint8_t pixy_inside(float x, float y)
+{
+    const float *px;
+    const float *py;
+    int i;
+
+    if (cal_valid != 0U)
+    {
+        px = cal_px;
+        py = cal_py;
+    }
+    else if (CAL_SAVED != 0)
+    {
+        px = CAL_PX;
+        py = CAL_PY;
+    }
+    else
+    {
+        return 1U;
+    }
+    for (i = 0; i < 4; ++i)
+    {
+        int j = (i + 1) & 3;
+        float ex = px[j] - px[i];
+        float ey = py[j] - py[i];
+        float vx = x - px[i];
+        float vy = y - py[i];
+        float c = (ex * vy) - (ey * vx);
+        float len2;
+
+        /* Inside this quad, c is negative. Allow 30 px past an edge. */
+        if (c <= 0.0f)
+        {
+            continue;
+        }
+        len2 = (ex * ex) + (ey * ey);
+        if ((c * c) > (30.0f * 30.0f * len2))
+        {
+            return 0U;
+        }
+    }
+    return 1U;
+}
+
 static double dabs(double v)
 {
     return (v < 0.0) ? -v : v;

@@ -20,17 +20,21 @@ void motion_init(void);
 void motion_print(void);
 void motion_print_pos(void);
 void motion_zero(void);
+float motion_z(void);
+/* One cable step that was not an xyz move. Positive reel_mm winds in.
+ * Tracked z moves so the zero command stays the low spot. */
+void motion_note_reel(motor_id_t id, float reel_mm);
 
 uint8_t motion_set_frame(float width_mm, float depth_mm, float high_mm);
 uint8_t motion_set_corner(motor_id_t id, int8_t sign_x, int8_t sign_y);
 
-/* Signed cable millimeters. Positive reels that cable in. Does not
- * move the tracked carrier position. */
+/* Signed cable millimeters. Positive reels that cable in.
+ * x and y stay put. z follows the cable so a later drop can find zero. */
 motion_result_t motion_cables(const float mm[MOTOR_COUNT], motor_abort_fn abort_fn);
 
 /* Same cable move, no per-motor dump. Level XY is the bench pair:
  * X-pulley then A-pulley, as two commands. +z on motion_level_z reels
- * all four cables in. Neither updates the tracked pose. */
+ * all four cables in. x and y stay put. z follows the cable. */
 motion_result_t motion_level_xy(float dx_mm, float dy_mm, motor_abort_fn abort_fn);
 motion_result_t motion_level_z(float up_mm, motor_abort_fn abort_fn);
 

@@ -14,6 +14,7 @@ void pick_set_tol(float px);
 void pick_set_down(float mm);
 void pick_set_lift(float mm);
 void pick_set_drop(float dx_mm, float dy_mm);
+void pick_set_off(float x_in, float y_in);
 void pick_set_clear(float mm);
 void pick_set_hold(uint32_t open_ms, uint32_t close_ms);
 

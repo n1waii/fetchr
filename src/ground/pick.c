@@ -14,21 +14,28 @@
 #define MAX_STEP_MM      4.0f
 #define TRAVEL_CAP_MM    80.0f
 #define MAX_STEPS        40U
-#define LINK_STALE_MS    500U
 /* One bad claw frame is skipped. This many new lines in a row ends the pick. */
 #define SIGHT_MISS_LIMIT 10U
+/* No complete camera line for this long ends the pick. */
+#define QUIET_MS         1500U
+#define INCH_MM          25.4f
 
 static uint8_t claw_sig = 3U;
 static uint8_t block_sig = 1U;
 static uint8_t bin_sig = 2U;
-static float tol_px = 1.0f;
+static float tol_px = 4.0f;
 /* Pixel +x/+y walked the load the wrong way on the bench. */
 static float gxx = -0.15f;
 static float gxy = 0.0f;
 static float gyx = 0.0f;
 static float gyy = -0.15f;
-static float down_mm = 20.0f;
-static float lift_mm = 20.0f;
+/* 9 inches of cable on all four spools. Down before the close, then back up. */
+static float down_mm = 9.0f * INCH_MM;
+static float lift_mm = 9.0f * INCH_MM;
+/* Floor inches, from the saved Pixy corners. +x shifts the aim toward A. */
+static float off_x_in = 1.0f;
+static float off_y_in = 0.0f;
+static float carry_z;
 static float drop_dx;
 static float drop_dy;
 static float clear_mm = 10.0f;
@@ -123,14 +130,14 @@ static void forget_sights(void)
     bin_have = 0U;
 }
 
-static void take_sight(uint8_t *have, uint8_t *px, uint8_t *py,
-                       const cam_blob_t *blob, const char *name)
+static uint8_t take_sight(uint8_t *have, uint8_t *px, uint8_t *py,
+                          const cam_blob_t *blob, const char *name)
 {
     char buf[48];
 
     if ((blob == 0) || (*have != 0U) || (blob->seen == 0U))
     {
-        return;
+        return 0U;
     }
     *have = 1U;
     *px = blob->x;
@@ -138,13 +145,24 @@ static void take_sight(uint8_t *have, uint8_t *px, uint8_t *py,
     (void)snprintf(buf, sizeof(buf), "%s saved px=(%u,%u)",
                    name, (unsigned)*px, (unsigned)*py);
     uart_write_line(buf);
+    return 1U;
 }
 
 /* Block and bin stay where they were first seen. The claw is not saved. */
 static void take_fixed_sights(void)
 {
-    take_sight(&block_have, &block_px, &block_py,
-               cam_link_blob(block_sig), "block");
+    char nx[16];
+    char ny[16];
+    char buf[64];
+
+    if (take_sight(&block_have, &block_px, &block_py,
+                   cam_link_blob(block_sig), "block") != 0U)
+    {
+        fmt_tenth(nx, sizeof(nx), off_x_in);
+        fmt_tenth(ny, sizeof(ny), off_y_in);
+        (void)snprintf(buf, sizeof(buf), "block aim %s %s in past center", nx, ny);
+        uart_write_line(buf);
+    }
     take_sight(&bin_have, &bin_px, &bin_py,
                cam_link_blob(bin_sig), "bin");
 }
@@ -153,8 +171,28 @@ static uint8_t fixed_px(uint8_t sig, uint8_t *x, uint8_t *y)
 {
     if ((sig == block_sig) && (block_have != 0U))
     {
-        *x = block_px;
-        *y = block_py;
+        /* X->A is +5.15 image y per floor inch. X->Y is +4.9 image x. */
+        float ax = (float)block_px + (off_y_in * 4.9f);
+        float ay = (float)block_py + (off_x_in * 5.15f) + (off_y_in * 0.15f);
+
+        if (ax < 0.0f)
+        {
+            ax = 0.0f;
+        }
+        if (ay < 0.0f)
+        {
+            ay = 0.0f;
+        }
+        if (ax > 255.0f)
+        {
+            ax = 255.0f;
+        }
+        if (ay > 255.0f)
+        {
+            ay = 255.0f;
+        }
+        *x = (uint8_t)(ax + 0.5f);
+        *y = (uint8_t)(ay + 0.5f);
         return 1U;
     }
     if ((sig == bin_sig) && (bin_have != 0U))
@@ -253,6 +291,20 @@ void pick_set_lift(float mm)
     echo_mm("lift", lift_mm);
 }
 
+void pick_set_off(float x_in, float y_in)
+{
+    char nx[16];
+    char ny[16];
+    char buf[48];
+
+    off_x_in = x_in;
+    off_y_in = y_in;
+    fmt_tenth(nx, sizeof(nx), off_x_in);
+    fmt_tenth(ny, sizeof(ny), off_y_in);
+    (void)snprintf(buf, sizeof(buf), "block offset %s %s in", nx, ny);
+    uart_write_line(buf);
+}
+
 void pick_set_drop(float dx_mm, float dy_mm)
 {
     char nx[16];
@@ -306,26 +358,38 @@ static int move_level(float dx, float dy)
     return 0;
 }
 
-static uint8_t move_up(float mm)
+/* The commanded millimeters are G times the pixel error. After that move,
+ * shift the claw pixel by G inverse so a missed frame still tracks it. */
+static void coast_claw(float *x, float *y, float dx, float dy)
 {
-    motion_result_t result;
+    float det = (gxx * gyy) - (gxy * gyx);
+    float dcx;
+    float dcy;
 
-    if (mm == 0.0f)
+    if ((det < 0.0001f) && (det > -0.0001f))
     {
-        return 0U;
+        return;
     }
-    result = motion_level_z(mm, step_abort);
-    if (result == MOTION_ABORTED)
+    dcx = ((gyy * dx) - (gxy * dy)) / det;
+    dcy = ((gxx * dy) - (gyx * dx)) / det;
+    *x += dcx;
+    *y += dcy;
+    if (*x < 0.0f)
     {
-        uart_write_line("stopped");
-        return 1U;
+        *x = 0.0f;
     }
-    if (result != MOTION_OK)
+    if (*y < 0.0f)
     {
-        uart_write_line(motion_result_text(result));
-        return 1U;
+        *y = 0.0f;
     }
-    return 0U;
+    if (*x > 255.0f)
+    {
+        *x = 255.0f;
+    }
+    if (*y > 255.0f)
+    {
+        *y = 255.0f;
+    }
 }
 
 void pick_step(float du, float dv, motor_abort_fn abort_fn)
@@ -379,15 +443,76 @@ void pick_pulse(uint8_t which, motor_abort_fn abort_fn)
     }
 }
 
+/* Drain the camera UART while waiting. A blind delay overflows the 32-byte FIFO. */
+static uint8_t pause_ms(uint32_t ms)
+{
+    while (ms > 0U)
+    {
+        uint32_t slice = (ms > 5U) ? 5U : ms;
+
+        XMC_Delay(slice);
+        ms -= slice;
+        if (step_abort() != 0U)
+        {
+            return 1U;
+        }
+    }
+    return 0U;
+}
+
+#define CLAW_AVG 5U
+
+static void claw_push(float *hx, float *hy, uint8_t *n, uint8_t *i, float x, float y)
+{
+    hx[*i] = x;
+    hy[*i] = y;
+    *i = (uint8_t)((*i + 1U) % CLAW_AVG);
+    if (*n < CLAW_AVG)
+    {
+        *n = (uint8_t)(*n + 1U);
+    }
+}
+
+static void claw_mean(const float *hx, const float *hy, uint8_t n, float *x, float *y)
+{
+    float sx = 0.0f;
+    float sy = 0.0f;
+    uint8_t k;
+
+    if (n == 0U)
+    {
+        return;
+    }
+    for (k = 0U; k < n; ++k)
+    {
+        sx += hx[k];
+        sy += hy[k];
+    }
+    *x = sx / (float)n;
+    *y = sy / (float)n;
+}
+
 /* 0 = centers within tol. 1 = failed; the reason is already printed.
- * The target pixel is the first sighting. The claw pixel is the latest
- * line that actually contains it. A missed claw line waits for the next. */
+ * Block and bin pixels stay at the first sighting. The claw error is the
+ * mean of the last five real sightings. A missed claw keeps that mean,
+ * shifted by the step just commanded. */
 static uint8_t align_to(uint8_t sig, const char *role)
 {
     float traveled = 0.0f;
+    float claw_x = 0.0f;
+    float claw_y = 0.0f;
+    float hist_x[CLAW_AVG];
+    float hist_y[CLAW_AVG];
+    uint8_t hist_n = 0U;
+    uint8_t hist_i = 0U;
     uint32_t step = 0U;
-    uint32_t misses = 0U;
-    uint32_t mark_age = 0xFFFFFFFFU;
+    uint32_t claw_miss = 0U;
+    uint32_t target_miss = 0U;
+    uint32_t seen_lines = 0U;
+    uint32_t quiet_ms = 0U;
+    uint8_t have_claw = 0U;
+    uint8_t claw_est = 0U;
+    uint8_t used_line = 1U;
     char buf[96];
     char nx[16];
     char ny[16];
@@ -398,10 +523,9 @@ static uint8_t align_to(uint8_t sig, const char *role)
         const cam_blob_t *claw;
         uint8_t tx;
         uint8_t ty;
-        uint32_t age;
-        uint8_t fresh;
-        int eu;
-        int ev;
+        uint32_t lines;
+        float eu;
+        float ev;
         float dx;
         float dy;
         float used;
@@ -412,67 +536,115 @@ static uint8_t align_to(uint8_t sig, const char *role)
             uart_write_line("stopped");
             return 1U;
         }
-        fresh = (uint8_t)((cam_link_valid() != 0U) &&
-                          (cam_link_age_ms() <= LINK_STALE_MS));
-        age = cam_link_age_ms();
-        if ((fresh != 0U) && (mark_age != 0xFFFFFFFFU) && (age >= mark_age))
+        if (cam_link_valid() == 0U)
         {
-            XMC_Delay(20U);
-            continue;
-        }
-        if (fresh == 0U)
-        {
-            mark_age = 0xFFFFFFFFU;
-            misses++;
-            if (misses >= SIGHT_MISS_LIMIT)
+            if (pause_ms(20U) != 0U)
             {
-                if (cam_link_valid() == 0U)
-                {
-                    uart_write_line("no cam line yet");
-                }
-                else
-                {
-                    uart_write_line("cam link is stale");
-                }
+                uart_write_line("stopped");
                 return 1U;
             }
-            XMC_Delay(100U);
+            quiet_ms += 20U;
+            if (quiet_ms >= QUIET_MS)
+            {
+                uart_write_line("no cam line yet");
+                return 1U;
+            }
             continue;
         }
-        mark_age = age;
-        take_fixed_sights();
+        lines = cam_link_lines();
+        if (lines != seen_lines)
+        {
+            seen_lines = lines;
+            quiet_ms = 0U;
+            used_line = 0U;
+            take_fixed_sights();
+            claw = cam_link_blob(claw_sig);
+            if ((claw != 0) && (claw->seen != 0U))
+            {
+                have_claw = 1U;
+                claw_est = 0U;
+                claw_push(hist_x, hist_y, &hist_n, &hist_i,
+                          (float)claw->x, (float)claw->y);
+                claw_mean(hist_x, hist_y, hist_n, &claw_x, &claw_y);
+                claw_miss = 0U;
+            }
+            else
+            {
+                claw_miss++;
+                claw_est = have_claw;
+            }
+        }
         if (fixed_px(sig, &tx, &ty) == 0U)
         {
-            misses++;
-            if (misses >= SIGHT_MISS_LIMIT)
+            if (used_line == 0U)
+            {
+                target_miss++;
+                used_line = 1U;
+            }
+            if (target_miss >= SIGHT_MISS_LIMIT)
             {
                 (void)snprintf(buf, sizeof(buf), "missing %s", role);
                 uart_write_line(buf);
                 return 1U;
             }
-            continue;
-        }
-        claw = cam_link_blob(claw_sig);
-        if ((claw == 0) || (claw->seen == 0U))
-        {
-            misses++;
-            if (misses >= SIGHT_MISS_LIMIT)
+            if (pause_ms(20U) != 0U)
             {
-                uart_write_line("missing claw");
+                uart_write_line("stopped");
+                return 1U;
+            }
+            quiet_ms += 20U;
+            if (quiet_ms >= QUIET_MS)
+            {
+                uart_write_line("cam link is stale");
                 return 1U;
             }
             continue;
         }
-        misses = 0U;
-        eu = (int)tx - (int)claw->x;
-        ev = (int)ty - (int)claw->y;
-        mag2 = ((float)eu * (float)eu) + ((float)ev * (float)ev);
+        if (have_claw == 0U)
+        {
+            if (claw_miss >= SIGHT_MISS_LIMIT)
+            {
+                uart_write_line("missing claw");
+                return 1U;
+            }
+            if (pause_ms(20U) != 0U)
+            {
+                uart_write_line("stopped");
+                return 1U;
+            }
+            quiet_ms += 20U;
+            if (quiet_ms >= QUIET_MS)
+            {
+                uart_write_line("cam link is stale");
+                return 1U;
+            }
+            continue;
+        }
+        if (used_line != 0U)
+        {
+            if (pause_ms(20U) != 0U)
+            {
+                uart_write_line("stopped");
+                return 1U;
+            }
+            quiet_ms += 20U;
+            if (quiet_ms >= QUIET_MS)
+            {
+                uart_write_line("cam link is stale");
+                return 1U;
+            }
+            continue;
+        }
+        used_line = 1U;
+        eu = (float)tx - claw_x;
+        ev = (float)ty - claw_y;
+        mag2 = (eu * eu) + (ev * ev);
         if (mag2 <= limit)
         {
             return 0U;
         }
-        dx = clampf((gxx * (float)eu) + (gxy * (float)ev), MAX_STEP_MM);
-        dy = clampf((gyx * (float)eu) + (gyy * (float)ev), MAX_STEP_MM);
+        dx = clampf((gxx * eu) + (gxy * ev), MAX_STEP_MM);
+        dy = clampf((gyx * eu) + (gyy * ev), MAX_STEP_MM);
         used = absf(dx) + absf(dy);
         if ((traveled + used) > TRAVEL_CAP_MM)
         {
@@ -481,9 +653,9 @@ static uint8_t align_to(uint8_t sig, const char *role)
         }
         fmt_tenth(nx, sizeof(nx), dx);
         fmt_tenth(ny, sizeof(ny), dy);
-        (void)snprintf(buf, sizeof(buf), "align dx=%s dy=%s err=(%d,%d)", nx, ny, eu, ev);
+        (void)snprintf(buf, sizeof(buf), "align dx=%s dy=%s err=(%d,%d)%s",
+                       nx, ny, (int)eu, (int)ev, (claw_est != 0U) ? " est" : "");
         uart_write_line(buf);
-        mark_age = 0xFFFFFFFFU;
         {
             int moved = move_level(dx, dy);
 
@@ -495,6 +667,16 @@ static uint8_t align_to(uint8_t sig, const char *role)
             {
                 return 1U;
             }
+            {
+                uint8_t k;
+
+                for (k = 0U; k < hist_n; ++k)
+                {
+                    coast_claw(&hist_x[k], &hist_y[k], dx, dy);
+                }
+            }
+            claw_mean(hist_x, hist_y, hist_n, &claw_x, &claw_y);
+            claw_est = 1U;
         }
         traveled += used;
         step++;
@@ -503,18 +685,80 @@ static uint8_t align_to(uint8_t sig, const char *role)
     return 1U;
 }
 
-/* Hold OPEN through the descent. A short drop keeps the wire high until open_ms. */
+/* xyz steps stay under the pulse cap. +dz is up. */
+static uint8_t move_z_by(float dz)
+{
+    float sign;
+    float left;
+
+    sign = (dz >= 0.0f) ? 1.0f : -1.0f;
+    left = absf(dz);
+    while (left > 0.5f)
+    {
+        float step = (left > 40.0f) ? 40.0f : left;
+        motion_result_t result = motion_xyz(0.0f, 0.0f, sign * step, step_abort);
+
+        if (result == MOTION_TOO_SMALL)
+        {
+            return 0U;
+        }
+        if (result == MOTION_ABORTED)
+        {
+            uart_write_line("stopped");
+            return 1U;
+        }
+        if (result != MOTION_OK)
+        {
+            uart_write_line(motion_result_text(result));
+            return 1U;
+        }
+        left -= step;
+    }
+    return 0U;
+}
+
+/* Hold OPEN through the drop to z=0. A short drop keeps the wire high until open_ms. */
 static uint8_t open_through_down(void)
 {
     uint32_t start;
     uint32_t elapsed;
+    float z;
 
     time_init();
+    carry_z = motion_z();
     ps2_claw_open(1U);
     start = time_ms();
-    if (move_up(-down_mm) != 0U)
+    z = carry_z;
+    /* z=0 is the spot from the zero command, not this height. */
+    if (z > 0.5f)
     {
-        return 1U;
+        char buf[48];
+        char nz[16];
+
+        fmt_tenth(nz, sizeof(nz), z);
+        (void)snprintf(buf, sizeof(buf), "down to zero from z=%s", nz);
+        uart_write_line(buf);
+        if (move_z_by(-z) != 0U)
+        {
+            return 1U;
+        }
+    }
+    else if (z < -0.5f)
+    {
+        char buf[48];
+        char nz[16];
+
+        fmt_tenth(nz, sizeof(nz), z);
+        (void)snprintf(buf, sizeof(buf), "up to zero from z=%s", nz);
+        uart_write_line(buf);
+        if (move_z_by(-z) != 0U)
+        {
+            return 1U;
+        }
+    }
+    else
+    {
+        uart_write_line("already at the zero; raise off that spot before pick");
     }
     elapsed = time_ms() - start;
     if (elapsed < open_ms)
@@ -563,7 +807,7 @@ void pick_run(motor_abort_fn abort_fn)
         uart_write_line("stopped");
         return;
     }
-    if (move_up(lift_mm) != 0U)
+    if (move_z_by(carry_z - motion_z()) != 0U)
     {
         claws_low();
         return;
@@ -580,12 +824,11 @@ void pick_run(motor_abort_fn abort_fn)
         uart_write_line("stopped");
         return;
     }
-    if (move_up(clear_mm) != 0U)
+    if (move_z_by(clear_mm) != 0U)
     {
         claws_low();
         return;
     }
     claws_low();
     uart_write_line("pick done");
-    uart_write_line("tracked xyz unchanged; type zero if this hang is the new start");
 }
