@@ -32,8 +32,9 @@ static float gyy = -0.15f;
 /* 9 inches of cable on all four spools. Down before the close, then back up. */
 static float down_mm = 9.0f * INCH_MM;
 static float lift_mm = 9.0f * INCH_MM;
-/* Floor inches, from the saved Pixy corners. +x shifts the aim toward A. */
-static float off_x_in = 1.0f;
+/* Optional fixed aim, in floor inches. Default is none. The 1 cm
+ * past-the-block shift is applied along the direction of travel. */
+static float off_x_in = 0.0f;
 static float off_y_in = 0.0f;
 static float carry_z;
 static float drop_dx;
@@ -158,10 +159,13 @@ static void take_fixed_sights(void)
     if (take_sight(&block_have, &block_px, &block_py,
                    cam_link_blob(block_sig), "block") != 0U)
     {
-        fmt_tenth(nx, sizeof(nx), off_x_in);
-        fmt_tenth(ny, sizeof(ny), off_y_in);
-        (void)snprintf(buf, sizeof(buf), "block aim %s %s in past center", nx, ny);
-        uart_write_line(buf);
+        if ((off_x_in != 0.0f) || (off_y_in != 0.0f))
+        {
+            fmt_tenth(nx, sizeof(nx), off_x_in);
+            fmt_tenth(ny, sizeof(ny), off_y_in);
+            (void)snprintf(buf, sizeof(buf), "block aim %s %s in past center", nx, ny);
+            uart_write_line(buf);
+        }
     }
     take_sight(&bin_have, &bin_px, &bin_py,
                cam_link_blob(bin_sig), "bin");
@@ -461,6 +465,65 @@ static uint8_t pause_ms(uint32_t ms)
 }
 
 #define CLAW_AVG 5U
+/* 5 cm past the block, on each image axis, in the direction already traveled. */
+#define PAST_CM          5.0f
+#define PX_PER_IN_X      4.9f
+#define PX_PER_IN_Y      5.15f
+
+static int8_t approach_sign(float target, float claw)
+{
+    float d = target - claw;
+
+    if (d > 0.5f)
+    {
+        return 1;
+    }
+    if (d < -0.5f)
+    {
+        return -1;
+    }
+    return 0;
+}
+
+/* Aim past the target on x and on y. Signs stay as they were
+ * on the first sight, so the claw keeps going the same way. */
+static void aim_past(float cm, const char *note,
+                     float claw_x, float claw_y, uint8_t tx, uint8_t ty,
+                     int8_t *sx, int8_t *sy, uint8_t *set,
+                     float *aim_x, float *aim_y)
+{
+    float inches = cm / 2.54f;
+    float ax;
+    float ay;
+
+    if (*set == 0U)
+    {
+        *sx = approach_sign((float)tx, claw_x);
+        *sy = approach_sign((float)ty, claw_y);
+        *set = 1U;
+        uart_write_line(note);
+    }
+    ax = (float)tx + ((float)(*sx) * inches * PX_PER_IN_X);
+    ay = (float)ty + ((float)(*sy) * inches * PX_PER_IN_Y);
+    if (ax < 0.0f)
+    {
+        ax = 0.0f;
+    }
+    if (ay < 0.0f)
+    {
+        ay = 0.0f;
+    }
+    if (ax > 255.0f)
+    {
+        ax = 255.0f;
+    }
+    if (ay > 255.0f)
+    {
+        ay = 255.0f;
+    }
+    *aim_x = ax;
+    *aim_y = ay;
+}
 
 static void claw_push(float *hx, float *hy, uint8_t *n, uint8_t *i, float x, float y)
 {
@@ -513,6 +576,9 @@ static uint8_t align_to(uint8_t sig, const char *role)
     uint8_t have_claw = 0U;
     uint8_t claw_est = 0U;
     uint8_t used_line = 1U;
+    int8_t past_sx = 0;
+    int8_t past_sy = 0;
+    uint8_t past_set = 0U;
     char buf[96];
     char nx[16];
     char ny[16];
@@ -638,6 +704,28 @@ static uint8_t align_to(uint8_t sig, const char *role)
         used_line = 1U;
         eu = (float)tx - claw_x;
         ev = (float)ty - claw_y;
+        if (sig == block_sig)
+        {
+            float aim_x;
+            float aim_y;
+
+            aim_past(PAST_CM, "past block by 5 cm on x and y",
+                     claw_x, claw_y, tx, ty, &past_sx, &past_sy, &past_set,
+                     &aim_x, &aim_y);
+            eu = aim_x - claw_x;
+            ev = aim_y - claw_y;
+        }
+        else if (sig == bin_sig)
+        {
+            float aim_x;
+            float aim_y;
+
+            aim_past(8.0f, "past bin by 8 cm on x and y",
+                     claw_x, claw_y, tx, ty, &past_sx, &past_sy, &past_set,
+                     &aim_x, &aim_y);
+            eu = aim_x - claw_x;
+            ev = aim_y - claw_y;
+        }
         mag2 = (eu * eu) + (ev * ev);
         if (mag2 <= limit)
         {
@@ -717,48 +805,50 @@ static uint8_t move_z_by(float dz)
     return 0U;
 }
 
-/* Hold OPEN through the drop to z=0. A short drop keeps the wire high until open_ms. */
+/* Hold OPEN through the drop to 2 mm under z=0. A short drop keeps the wire high until open_ms. */
 static uint8_t open_through_down(void)
 {
     uint32_t start;
     uint32_t elapsed;
     float z;
+    float target;
 
     time_init();
     carry_z = motion_z();
     ps2_claw_open(1U);
     start = time_ms();
     z = carry_z;
-    /* z=0 is the spot from the zero command, not this height. */
-    if (z > 0.5f)
+    /* Close 2 mm under the zero command, not at this height. */
+    target = -2.0f;
+    if (z > target + 0.5f)
     {
-        char buf[48];
+        char buf[56];
         char nz[16];
 
         fmt_tenth(nz, sizeof(nz), z);
-        (void)snprintf(buf, sizeof(buf), "down to zero from z=%s", nz);
+        (void)snprintf(buf, sizeof(buf), "down to 2 mm under zero from z=%s", nz);
         uart_write_line(buf);
-        if (move_z_by(-z) != 0U)
+        if (move_z_by(target - z) != 0U)
         {
             return 1U;
         }
     }
-    else if (z < -0.5f)
+    else if (z < target - 0.5f)
     {
-        char buf[48];
+        char buf[56];
         char nz[16];
 
         fmt_tenth(nz, sizeof(nz), z);
-        (void)snprintf(buf, sizeof(buf), "up to zero from z=%s", nz);
+        (void)snprintf(buf, sizeof(buf), "up to 2 mm under zero from z=%s", nz);
         uart_write_line(buf);
-        if (move_z_by(-z) != 0U)
+        if (move_z_by(target - z) != 0U)
         {
             return 1U;
         }
     }
     else
     {
-        uart_write_line("already at the zero; raise off that spot before pick");
+        uart_write_line("already 2 mm under zero; raise off that spot before pick");
     }
     elapsed = time_ms() - start;
     if (elapsed < open_ms)
@@ -807,7 +897,7 @@ void pick_run(motor_abort_fn abort_fn)
         uart_write_line("stopped");
         return;
     }
-    if (move_z_by(carry_z - motion_z()) != 0U)
+    if (move_z_by((carry_z + 10.0f) - motion_z()) != 0U)
     {
         claws_low();
         return;

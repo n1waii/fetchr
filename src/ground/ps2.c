@@ -41,8 +41,10 @@
 
 #define STICK_CENTER 128
 #define DEADZONE     30
-#define MAX_PPS      3200U
-#define MIN_PPS      200U
+/* Pick steps are 1000 us high and 1000 us low, 500 steps per second.
+ * Full stick matches that. A light stick is slower. */
+#define MAX_PPS      500U
+#define MIN_PPS      30U
 #define POLL_MS      30U
 #define LOST_LIMIT   10U
 #define STEP_GAP_US  10U

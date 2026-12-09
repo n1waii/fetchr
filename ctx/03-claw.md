@@ -15,7 +15,7 @@ Stick motion does not change the stored pose.
 | PS2 command | P5.4 |
 | PS2 data | P1.15, input pull-up |
 
-Left stick X is sideways. Left stick Y is forward. The code inverts left Y. Right stick Y is vertical only. The code inverts right Y. Right stick X is ignored. Center is 128. The dead zone is 30. Poll period is 30 ms. Speed runs from 200 to 3200 steps per second. A positive stick command winds the cable in, using the reel level in `01-motors.md`.
+Left stick X is sideways. Left stick Y is forward. The code inverts left Y. Right stick Y is vertical only. The code inverts right Y. Right stick X is ignored. Center is 128. The dead zone is 30. Poll period is 30 ms. Speed runs from 30 to 500 steps per second, so a full stick matches a pick step. A positive stick command winds the cable in, using the reel level in `01-motors.md`.
 
 Ten bad reads stop the steps, drive the four claw pins low, and try analog mode again. The drivers stay enabled. A lost controller does not call `dis`.
 
