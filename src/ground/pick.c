@@ -805,7 +805,7 @@ static uint8_t move_z_by(float dz)
     return 0U;
 }
 
-/* Hold OPEN through the drop to 2 mm under z=0. A short drop keeps the wire high until open_ms. */
+/* Hold OPEN through the drop to 7 mm under z=0. A short drop keeps the wire high until open_ms. */
 static uint8_t open_through_down(void)
 {
     uint32_t start;
@@ -818,15 +818,15 @@ static uint8_t open_through_down(void)
     ps2_claw_open(1U);
     start = time_ms();
     z = carry_z;
-    /* Close 2 mm under the zero command, not at this height. */
-    target = -2.0f;
+    /* Close 7 mm under the zero command, not at this height. */
+    target = -7.0f;
     if (z > target + 0.5f)
     {
         char buf[56];
         char nz[16];
 
         fmt_tenth(nz, sizeof(nz), z);
-        (void)snprintf(buf, sizeof(buf), "down to 2 mm under zero from z=%s", nz);
+        (void)snprintf(buf, sizeof(buf), "down to 7 mm under zero from z=%s", nz);
         uart_write_line(buf);
         if (move_z_by(target - z) != 0U)
         {
@@ -839,7 +839,7 @@ static uint8_t open_through_down(void)
         char nz[16];
 
         fmt_tenth(nz, sizeof(nz), z);
-        (void)snprintf(buf, sizeof(buf), "up to 2 mm under zero from z=%s", nz);
+        (void)snprintf(buf, sizeof(buf), "up to 7 mm under zero from z=%s", nz);
         uart_write_line(buf);
         if (move_z_by(target - z) != 0U)
         {
@@ -848,7 +848,7 @@ static uint8_t open_through_down(void)
     }
     else
     {
-        uart_write_line("already 2 mm under zero; raise off that spot before pick");
+        uart_write_line("already 7 mm under zero; raise off that spot before pick");
     }
     elapsed = time_ms() - start;
     if (elapsed < open_ms)
