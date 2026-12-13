@@ -16,9 +16,7 @@
 #define PIXY_SDA_PORT             XMC_GPIO_PORT5
 #define PIXY_SDA_PIN              7U
 
-/* Bluetooth module UART, the sketch's Serial1. 38400 8N1.
- * Relax kit header UART: TX P2.14 (D1) U1C0.DOUT0 ALT2,
- * RX P2.15 (D0) U1C0.DX0C. Change these if the module is on other pins. */
+/* HC 06 UART. TX P2.14, RX P2.15, 38400. */
 #define BT_UART_CH                XMC_UART1_CH0
 #define BT_UART_BAUD              38400U
 #define BT_UART_RX_SOURCE         2U

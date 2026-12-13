@@ -1,20 +1,5 @@
-/*
- * Fetchr ESP-NOW claw link - RECEIVER (ESP32 #2, on the platform)
- * ----------------------------------------------------------------
- * Receives 4 bytes from ESP32 #1: buttons, lx, ly, ry.
- * The button bits still drive the same four pins. The stick bytes are kept
- * here for the load. No packet for 200 ms clears the buttons and centers
- * the sticks.
- *
- *   bit  signal   ESP32 #2 pin -> XMC #2 pin
- *   0    AUTO     D25          -> P5.0
- *   1    RELEASE  D26          -> P5.1
- *   2    CLOSE    D27          -> P5.2
- *   3    OPEN     D33          -> P5.3
- *   GND  -------------------- GND  (required)
- *
- * Blue LED (D2): on = receiving.
- * Board: ELEGOO ESP32 (ESP-WROOM-32) -> Arduino IDE board "ESP32 Dev Module".
+/* Load ESP32. D25 P5.0, D26 P5.1, D27 P5.2, D33 P5.3.
+ * ESP32 Dev Module.
  */
 
 #include <WiFi.h>

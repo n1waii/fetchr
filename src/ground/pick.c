@@ -14,9 +14,7 @@
 #define MAX_STEP_MM      4.0f
 #define TRAVEL_CAP_MM    80.0f
 #define MAX_STEPS        40U
-/* One bad claw frame is skipped. This many new lines in a row ends the pick. */
 #define SIGHT_MISS_LIMIT 10U
-/* No complete camera line for this long ends the pick. */
 #define QUIET_MS         1500U
 #define INCH_MM          25.4f
 
@@ -24,16 +22,12 @@ static uint8_t claw_sig = 3U;
 static uint8_t block_sig = 1U;
 static uint8_t bin_sig = 2U;
 static float tol_px = 4.0f;
-/* Pixel +x/+y walked the load the wrong way on the bench. */
 static float gxx = -0.15f;
 static float gxy = 0.0f;
 static float gyx = 0.0f;
 static float gyy = -0.15f;
-/* 9 inches of cable on all four spools. Down before the close, then back up. */
 static float down_mm = 9.0f * INCH_MM;
 static float lift_mm = 9.0f * INCH_MM;
-/* Optional fixed aim, in floor inches. Default is none. The 1 cm
- * past-the-block shift is applied along the direction of travel. */
 static float off_x_in = 0.0f;
 static float off_y_in = 0.0f;
 static float carry_z;
@@ -149,7 +143,6 @@ static uint8_t take_sight(uint8_t *have, uint8_t *px, uint8_t *py,
     return 1U;
 }
 
-/* Block and bin stay where they were first seen. The claw is not saved. */
 static void take_fixed_sights(void)
 {
     char nx[16];
@@ -175,7 +168,6 @@ static uint8_t fixed_px(uint8_t sig, uint8_t *x, uint8_t *y)
 {
     if ((sig == block_sig) && (block_have != 0U))
     {
-        /* X->A is +5.15 image y per floor inch. X->Y is +4.9 image x. */
         float ax = (float)block_px + (off_y_in * 4.9f);
         float ay = (float)block_py + (off_x_in * 5.15f) + (off_y_in * 0.15f);
 
@@ -340,7 +332,6 @@ void pick_set_hold(uint32_t open, uint32_t close)
     uart_write_line(buf);
 }
 
-/* 0 = moved, 1 = failed (already printed), 2 = smaller than one pulse. */
 static int move_level(float dx, float dy)
 {
     motion_result_t result = motion_level_xy(dx, dy, step_abort);
@@ -362,8 +353,6 @@ static int move_level(float dx, float dy)
     return 0;
 }
 
-/* The commanded millimeters are G times the pixel error. After that move,
- * shift the claw pixel by G inverse so a missed frame still tracks it. */
 static void coast_claw(float *x, float *y, float dx, float dy)
 {
     float det = (gxx * gyy) - (gxy * gyx);
@@ -447,7 +436,6 @@ void pick_pulse(uint8_t which, motor_abort_fn abort_fn)
     }
 }
 
-/* Drain the camera UART while waiting. A blind delay overflows the 32-byte FIFO. */
 static uint8_t pause_ms(uint32_t ms)
 {
     while (ms > 0U)
@@ -465,7 +453,6 @@ static uint8_t pause_ms(uint32_t ms)
 }
 
 #define CLAW_AVG 5U
-/* 5 cm past the block, on each image axis, in the direction already traveled. */
 #define PAST_CM          5.0f
 #define PX_PER_IN_X      4.9f
 #define PX_PER_IN_Y      5.15f
@@ -485,8 +472,6 @@ static int8_t approach_sign(float target, float claw)
     return 0;
 }
 
-/* Aim past the target on x and on y. Signs stay as they were
- * on the first sight, so the claw keeps going the same way. */
 static void aim_past(float cm, const char *note,
                      float claw_x, float claw_y, uint8_t tx, uint8_t ty,
                      int8_t *sx, int8_t *sy, uint8_t *set,
@@ -555,10 +540,6 @@ static void claw_mean(const float *hx, const float *hy, uint8_t n, float *x, flo
     *y = sy / (float)n;
 }
 
-/* 0 = centers within tol. 1 = failed; the reason is already printed.
- * Block and bin pixels stay at the first sighting. The claw error is the
- * mean of the last five real sightings. A missed claw keeps that mean,
- * shifted by the step just commanded. */
 static uint8_t align_to(uint8_t sig, const char *role)
 {
     float traveled = 0.0f;
@@ -773,7 +754,6 @@ static uint8_t align_to(uint8_t sig, const char *role)
     return 1U;
 }
 
-/* xyz steps stay under the pulse cap. +dz is up. */
 static uint8_t move_z_by(float dz)
 {
     float sign;
@@ -805,7 +785,6 @@ static uint8_t move_z_by(float dz)
     return 0U;
 }
 
-/* Hold OPEN through the drop to 7 mm under z=0. A short drop keeps the wire high until open_ms. */
 static uint8_t open_through_down(void)
 {
     uint32_t start;
@@ -818,7 +797,6 @@ static uint8_t open_through_down(void)
     ps2_claw_open(1U);
     start = time_ms();
     z = carry_z;
-    /* Close 7 mm under the zero command, not at this height. */
     target = -7.0f;
     if (z > target + 0.5f)
     {

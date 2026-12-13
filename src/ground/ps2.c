@@ -7,11 +7,6 @@
 #include "xmc_gpio.h"
 #include "xmc_scu.h"
 
-/* PlayStation controller on the pins from tanish_code/fetchr_motors_4.ino.
- * Sticks jog the gantry through motor_set_dir and motor_step_once.
- * Claw buttons drive the four wires the sender ESP32 already reads.
- * P5.5 carries the stick bytes to that ESP32. Motor A stays on P3.7/P3.9. */
-
 #define PS2_CLK_PORT   XMC_GPIO_PORT5
 #define PS2_CLK_PIN    2U
 #define PS2_ATT_PORT   XMC_GPIO_PORT5

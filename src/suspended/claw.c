@@ -32,8 +32,6 @@ static void link_init(void)
     XMC_GPIO_Init(CLAW_OPEN_PORT, CLAW_OPEN_PIN, &in_pull);
 }
 
-/* Ground says open or close by holding a wire high. The ESP32 already
- * turned the controller buttons and the pick pulses into these levels. */
 static void follow_wires(void)
 {
     uint8_t close_on = level(CLAW_CLOSE_PORT, CLAW_CLOSE_PIN);

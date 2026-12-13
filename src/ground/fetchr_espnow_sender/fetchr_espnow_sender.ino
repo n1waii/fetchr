@@ -1,30 +1,6 @@
-/*
- * Fetchr ESP-NOW claw link - SENDER (ESP32 #1, next to the gantry XMC)
- *
- * Arduino IDE: board "ESP32 Dev Module", Partition Scheme
- * "Huge APP (3MB No OTA/1MB SPIFFS)". The default scheme is too small
- * once Bluetooth is included.
- *
- *   bit  signal   XMC pin   -> ESP32 pin   meaning
- *   0    AUTO     P5.6      -> D25         1 = auto mode (R3 toggled on)
- *   1    RELEASE  P5.7      -> D26         1 = L3 held
- *   2    CLOSE    P1.14     -> D27         1 = R1 held, close the claw
- *   3    OPEN     P2.13     -> D33         1 = R2 held, open the claw
- *   GND  -------------------- GND          (required)
- *
- * Stick bytes ride a separate 115200 8N1 wire:
- *   XMC P5.5 -> GPIO 32
- * Frame: 0xA5, lx, ly, ry, (lx ^ ly ^ ry)
- * If that wire is quiet, sticks are sent as center (128).
- * The four button wires above are still what set the button bits.
- *
- * ESP-NOW payload is 4 bytes: buttons, lx, ly, ry.
- * Broadcast. The receiver ignores anything that isn't those 4 bytes.
- *
- * The same chip forwards the Pixy line. Classic Bluetooth name HC-06,
- * then UART2 TX (GPIO 17, the pin labeled TX2) to ground XMC P2.15
- * at 38400. GND is shared. The claw send keeps running while Bluetooth
- * looks for the camera module.
+/* Ground ESP32. P5.6 D25, P5.7 D26, P1.14 D27, P2.13 D33.
+ * P5.5 into GPIO 32 at 115200. GPIO 17 out to P2.15 at 38400.
+ * ESP32 Dev Module, Huge APP partition.
  */
 #include <WiFi.h>
 #include <esp_now.h>

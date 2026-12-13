@@ -514,3 +514,9 @@
 199	257	1796842863064788622	build/ground/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	6fb79ba1f62b7254
 9	168	1796843982180094095	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/pick.o	2b36888251f6b6d0
 168	226	1796843982338962944	build/ground/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	6fb79ba1f62b7254
+13	201	1797148420856523679	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/main.o	5ec2f35a6cc9b489
+14	220	1797148420857397889	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/ps2.o	51804d2d7d79b502
+14	231	1797148420856770930	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/motion.o	4587d238736fa17f
+13	242	1797148420855845136	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/cli.o	ef33c9f1b1d79d48
+14	242	1797148420856969222	/Users/nigamdahal/Documents/GitHub/fetchr/src/xmc/build/ground/Debug/external/Users/nigamdahal/Documents/GitHub/fetchr/src/ground/pick.o	2b36888251f6b6d0
+242	370	1797148421085034175	build/ground/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-empty-app.elf	7eb5e00fe5478373
