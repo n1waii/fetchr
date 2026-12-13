@@ -1,12 +1,8 @@
-![Fetchr](assets/logo.png)
+<img src="assets/logo.png" alt="Fetchr" width="50%">
 
-![Autonomous pick and place](assets/pick.jpg)
+![Autonomous pick and place](assets/pick.gif)
 
-Autonomous pick and place.
-
-Fetchr finds the green block with one overhead camera, picks it up, and drops it in the pink bin. That run is autonomous. A PlayStation controller can still move the load by hand.
-
-Four cables move the load. Ground drives the steppers. Cam reads the Pixy. Suspended opens and closes the claw.
+Fetchr is a four cable overhead robot that picks up a block and drops it in a bin on its own. One camera above the frame finds the green block, the blue claw, and the pink bin. The ground board reels all four cables to move the load, and the claw closes, carries the block over, and opens. A PlayStation controller can drive the same cables by hand.
 
 ![layout](assets/layout.svg)
 
