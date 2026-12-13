@@ -924,7 +924,7 @@ void cli_poll(void)
         return;
     }
 
-    /* screen sends CR+LF. Treat CR as Enter and drop LF. */
+    /* CR is enter */
     if (c == '\n')
     {
         return;

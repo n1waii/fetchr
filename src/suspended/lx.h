@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* Bus servo on P1.14. 0 is open, 100 is closed. */
+/* 0 open, 100 closed */
 void lx_init(void);
 void lx_set(float percent, uint16_t time_ms);
 void lx_remember(float percent);

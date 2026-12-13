@@ -5,8 +5,6 @@
 
 #include "xmc_gpio.h"
 
-/* A step can last many milliseconds. Drain the cam UART during the wait
- * so a 38400 line is not dropped before the next abort check. */
 static uint8_t delay_or_abort(uint32_t us, motor_abort_fn abort_fn)
 {
     while (us > 1000U)
@@ -84,7 +82,7 @@ void motor_init(void)
         .output_level = XMC_GPIO_OUTPUT_LEVEL_HIGH,
         .output_strength = XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE
     };
-    /* Dir level that winds the spool tighter. Live check: in winds in at 1, 1, 0, 0. */
+    /* in is 1, 1, 0, 0 */
     static const uint8_t reel_in_level[MOTOR_COUNT] = { 1U, 1U, 0U, 0U };
     uint32_t i;
 
@@ -92,7 +90,6 @@ void motor_init(void)
     {
         XMC_GPIO_Init(pins[i].step_port, pins[i].step_pin, &out_low);
         XMC_GPIO_Init(pins[i].dir_port, pins[i].dir_pin, &out_low);
-        /* Matches A4988 with MS1, MS2, and MS3 all shorted (1/16). */
         motors[i].microstep = 16U;
         motors[i].pulse_high_us = 1000U;
         motors[i].pulse_low_us = 1000U;

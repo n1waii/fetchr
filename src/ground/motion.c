@@ -6,14 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* New load, hole centers from the STL: 110 mm apart both ways.
- * Hooks are half of that from the center. */
 #define HOOK_X_MM 55.0f
 #define HOOK_Y_MM 55.0f
 
-/* Pulley bolts, measured in cm. Width is A–Z and X–Y, both 33 cm.
- * Depth is X–A and Y–Z, both 40 cm.
- * High is the vertical drop from the pulley bolt to the hole at zero, about 10 cm. */
 #define FRAME_WIDTH_MM 330.0f
 #define FRAME_DEPTH_MM 400.0f
 #define FRAME_HIGH_MM  100.0f
@@ -83,7 +78,6 @@ static float cable_len(motor_id_t id, float x, float y, float z)
 
 static uint8_t pose_inside(float x, float y, float z)
 {
-    /* Hooks sit inside the anchors. Keep the center inside the room. */
     float limit_x = (pose.width * 0.5f) - HOOK_X_MM;
     float limit_y = (pose.depth * 0.5f) - HOOK_Y_MM;
 
@@ -226,7 +220,6 @@ void motion_init(void)
     pose.width = FRAME_WIDTH_MM;
     pose.depth = FRAME_DEPTH_MM;
     pose.high = FRAME_HIGH_MM;
-    /* Shield sockets, clockwise from the +X +Y anchor. */
     pose.sign_x[MOTOR_X] = 1;
     pose.sign_y[MOTOR_X] = 1;
     pose.sign_x[MOTOR_Y] = -1;
@@ -258,8 +251,7 @@ void motion_note_reel(motor_id_t id, float reel_mm)
     {
         return;
     }
-    /* Winding cable in raises the load. Split by four so a level
-     * lift, which reels every motor, is counted once. */
+    /* four motors on a level lift, count z once */
     drop = pose.high - pose.z;
     if (drop < 5.0f)
     {
@@ -458,10 +450,7 @@ motion_result_t motion_cables(const float mm[MOTOR_COUNT], motor_abort_fn abort_
 
 motion_result_t motion_level_xy(float dx_mm, float dy_mm, motor_abort_fn abort_fn)
 {
-    /* Bench vectors from the level opposite-corner pairs.
-     * One unit of the X-pulley pattern is about +2.5 mm X and +2.0 mm Y.
-     * One unit of the A-pulley pattern is about +2.5 mm X and -2.0 mm Y.
-     * Run them as two commands. One summed command is the slide that tilts. */
+    /* X pair then A pair. one summed move tilts */
     const float vx = 2.5f;
     const float vy = 2.0f;
     const float cable = 2.7f;
@@ -544,7 +533,6 @@ motion_result_t motion_xyz(float dx_mm, float dy_mm, float dz_mm, motor_abort_fn
         {
             return MOTION_NO_SCALE;
         }
-        /* Positive reel mm winds the spool tighter. Up shortens every cable. */
         mm[i] = now - next;
         counts[i] = mm_to_pulses((motor_id_t)i, mm[i]);
         if (counts[i] != 0)

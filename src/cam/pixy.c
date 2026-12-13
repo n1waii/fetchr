@@ -108,7 +108,6 @@ uint8_t pixy_inside(float x, float y)
         float c = (ex * vy) - (ey * vx);
         float len2;
 
-        /* Inside this quad, c is negative. Allow 30 px past an edge. */
         if (c <= 0.0f)
         {
             continue;

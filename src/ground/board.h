@@ -8,29 +8,10 @@
 
 #include <stdint.h>
 
-/* CNC Shield V3 sits on the top sockets of the XMC4700 Relax.
- * No separate step or dir wires. EN is one pin for every driver.
- * A only follows D12/D13 with the shield's two caps on the 12 and
- * 13 pairs of the A header.
- * Microstep jumpers are per driver, not GPIOs. MS1+MS2+MS3 shorted
- * is 1/16 on an A4988.
- *
- *   Shield        Chip pin
- *   X step        P1.0
- *   X dir         P2.12
- *   Y step        P1.1
- *   Y dir         P2.11
- *   Z step        P1.8
- *   Z dir         P1.9
- *   A step        P3.7   D12
- *   A dir         P3.9   D13
- *   EN (low=on)   P1.10
+/* X step P1.0 dir P2.12, Y step P1.1 dir P2.11
+ * Z step P1.8 dir P1.9, A step P3.7 dir P3.9, EN P1.10
+ * cam RX P2.15, USB P1.5 TX P1.4 RX
  */
-
-/* USB debug UART is src/shared/uart.c: P1.4 RX, P1.5 TX, 115200. */
-
-/* Cam bridge. ESP32 TX2 lands on P2.15 (Arduino D0, UART RX). 38400 8N1.
- * USIC1_CH0 DX0C. */
 #define CAM_UART_CH               XMC_UART1_CH0
 #define CAM_UART_BAUD             38400U
 #define CAM_UART_RX_SOURCE        2U
@@ -58,13 +39,13 @@
 #define A_DIR_PIN                 9U
 
 #define EN_PORT                   XMC_GPIO_PORT1
-#define EN_PIN                    10U    /* active low, all drivers */
+#define EN_PIN                    10U
 #define LED_PORT                  XMC_GPIO_PORT5
-#define LED_PIN                   9U     /* active low */
+#define LED_PIN                   9U
 
 #define JOY_VADC_GROUP            VADC_G0
 #define JOY_VADC_GROUP_NUM        0U
-#define JOY_VADC_CHANNEL          0U     /* P14.0 / Abort / A0 */
+#define JOY_VADC_CHANNEL          0U
 #define JOY_VADC_RESULT_REG       0U
 
 #define ENABLE_SETTLE_MS          1U

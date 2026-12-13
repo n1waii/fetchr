@@ -1,6 +1,12 @@
-# fetchr
+![Fetchr](assets/logo.png)
 
-Four cables move one load under a single overhead camera. Ground drives the steppers. Cam reads the Pixy. Suspended opens and closes the claw.
+![Autonomous pick and place](assets/pick.jpg)
+
+Autonomous pick and place.
+
+Fetchr finds the green block with one overhead camera, picks it up, and drops it in the pink bin. That run is autonomous. A PlayStation controller can still move the load by hand.
+
+Four cables move the load. Ground drives the steppers. Cam reads the Pixy. Suspended opens and closes the claw.
 
 ![layout](assets/layout.svg)
 
@@ -56,4 +62,18 @@ load ESP32 D33    suspended P5.3
 suspended P1.14   servo
 ```
 
-The CNC shield plugs into the ground kit. Step and direction pins are in `src/ground/board.h`. The hook plate is `assets/carrier_hooks.stl`.
+The CNC shield plugs into the ground kit. Step and direction pins are in `src/ground/board.h`.
+
+## Parts
+
+```
+assets/top.stl            top
+assets/bottom.stl         bottom
+assets/top_bracket.stl    top bracket
+assets/pulley_wheel.stl   pulley wheel
+assets/swivel_holder.stl  swivel holder
+assets/spool_5mm.stl      5 mm spool
+assets/carrier_hooks.stl  hook plate
+assets/block_40mm.stl     40 mm block
+assets/drop_bin.stl       drop bin
+```

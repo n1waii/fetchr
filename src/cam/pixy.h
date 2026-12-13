@@ -16,14 +16,11 @@ typedef struct {
 void pixy_init(void);
 uint32_t pixy_ms(void);
 
-/* 1 = the Pixy answered. seen may still be 0. */
 uint8_t pixy_read(uint8_t sig, pixy_blob_t *blob);
-/* 1 when (x, y) is inside the four calibration corners, or on an edge. */
 uint8_t pixy_inside(float x, float y);
 uint8_t pixy_calibrated(void);
 void pixy_pixel_to_floor(float u, float v, float *x_in, float *y_in);
 
-/* Blocking 4-corner capture on the USB CLI. */
 void pixy_calibrate(void);
 
 #endif

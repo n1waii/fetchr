@@ -8,10 +8,7 @@ typedef struct {
     uint32_t last_pulses;
 } calib_axis_t;
 
-/* New load, weighed about 505 g. */
 #define CALIB_LOAD_G_DEFAULT 505U
-
-/* Ruler readings over 8000 pulses. X: 61 mm to 32.8 mm. */
 #define CALIB_X_MM_PER_PULSE 0.003525f
 #define CALIB_Y_MM_PER_PULSE 0.003425f
 #define CALIB_Z_MM_PER_PULSE 0.003525f

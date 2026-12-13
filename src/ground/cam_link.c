@@ -34,7 +34,6 @@ static void dwt_on(void)
     cyc_prev = DWT->CYCCNT;
 }
 
-/* Sample often enough that a 29 s CYCCNT wrap cannot make a dead link look new. */
 static void time_tick(void)
 {
     uint32_t cyc = DWT->CYCCNT;
@@ -193,7 +192,6 @@ static const uart_link_t cam_uart = {
     .tx_port = 0,
     .rx_port = CAM_UART_RX_PORT,
     .rx_pin = CAM_UART_RX_PIN,
-    /* 32 bytes covers a slow step. The move loop also drains about every 1 ms. */
     .rx_fifo = XMC_USIC_CH_FIFO_SIZE_32WORDS
 };
 

@@ -1,6 +1,6 @@
 #include "uart.h"
 
-/* Relax kit USB UART. Same pins on ground, cam, and suspended. */
+/* USB P1.5 TX, P1.4 RX */
 static const uart_link_t usb = {
     .channel = XMC_UART0_CH0,
     .baud = 115200U,
@@ -81,9 +81,7 @@ int uart_link_getc(const uart_link_t *link)
         return (int)(XMC_USIC_CH_RXFIFO_GetData(link->channel) & 0xFFU);
     }
 
-    /* RDV is set only while an unread byte sits in RBUF. PSR.RIF can stay
-     * set and would otherwise replay the last byte, which looks like a
-     * stream of Enters. */
+    /* RIF sticks and repeats the last byte */
     if ((XMC_USIC_CH_GetReceiveBufferStatus(link->channel) &
          (XMC_USIC_CH_RBUF_STATUS_DATA_VALID0 | XMC_USIC_CH_RBUF_STATUS_DATA_VALID1)) == 0U)
     {

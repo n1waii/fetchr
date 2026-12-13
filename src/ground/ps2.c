@@ -7,6 +7,9 @@
 #include "xmc_gpio.h"
 #include "xmc_scu.h"
 
+/* CLK P5.2, ATT P5.3, CMD P5.4, DAT P1.15
+ * AUTO P5.6, RELEASE P5.7, CLOSE P1.14, OPEN P2.13, stick TX P5.5
+ */
 #define PS2_CLK_PORT   XMC_GPIO_PORT5
 #define PS2_CLK_PIN    2U
 #define PS2_ATT_PORT   XMC_GPIO_PORT5
@@ -36,16 +39,13 @@
 
 #define STICK_CENTER 128
 #define DEADZONE     30
-/* Pick steps are 1000 us high and 1000 us low, 500 steps per second.
- * Full stick matches that. A light stick is slower. */
 #define MAX_PPS      500U
 #define MIN_PPS      30U
 #define POLL_MS      30U
 #define LOST_LIMIT   10U
 #define STEP_GAP_US  10U
 
-/* Same corner mix as the Tanish sketch: left stick is side and front,
- * right stick vertical is up. */
+/* left X side, left Y front, right Y up */
 static const int8_t k_side[MOTOR_COUNT] = { -1, -1, 1, 1 };
 static const int8_t k_front[MOTOR_COUNT] = { 1, -1, -1, 1 };
 

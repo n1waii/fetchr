@@ -6,9 +6,7 @@
 
 #include <stdint.h>
 
-/* USB debug UART is src/shared/uart.c: P1.4 RX, P1.5 TX, 115200. */
-
-/* ESP32 #2 drives these as levels. Pull-down. No camera on this board. */
+/* AUTO P5.0, RELEASE P5.1, CLOSE P5.2, OPEN P5.3, servo P1.14 */
 #define CLAW_AUTO_PORT            XMC_GPIO_PORT5
 #define CLAW_AUTO_PIN             0U
 #define CLAW_RELEASE_PORT         XMC_GPIO_PORT5
@@ -18,7 +16,6 @@
 #define CLAW_OPEN_PORT            XMC_GPIO_PORT5
 #define CLAW_OPEN_PIN             3U
 
-/* Bus servo, bit-banged 115200. Idle high. P1.14. */
 #define SERVO_PORT                XMC_GPIO_PORT1
 #define SERVO_PIN                 14U
 
