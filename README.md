@@ -6,6 +6,11 @@ Fetchr is a four cable overhead robot that picks up a block and drops it in a bi
 
 ![layout](assets/layout.svg)
 
+[![Watch the Fetchr demo](https://img.youtube.com/vi/VwpmKYFLO7Q/maxresdefault.jpg)](https://youtu.be/VwpmKYFLO7Q)
+
+Team:
+Nigam Dahal, Jason Yi, Tanish Dalal.
+
 ## Reproduce
 
 Install ModusToolbox 3.9. Install the Arduino IDE and the ESP32 board package.
